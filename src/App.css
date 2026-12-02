@@ -1,0 +1,398 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0b1120;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+}
+
+.app {
+  width: 100%;
+  max-width: 1100px;
+  margin: auto;
+  padding: 16px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.topbar h1 {
+  font-size: 25px;
+  margin: 0;
+}
+
+.topbar h1 span {
+  color: #38bdf8;
+}
+
+.topbar p {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.welcome {
+  background: #172554;
+  padding: 18px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+
+.welcome h2 {
+  margin: 0 0 6px;
+}
+
+.welcome p {
+  margin: 0;
+  color: #bfdbfe;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stat-card,
+.device-card,
+.widget-card {
+  background: #172033;
+  border: 1px solid #263449;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.stat-card p,
+.device-card p {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.stat-card h2 {
+  font-size: 20px;
+  margin: 5px 0;
+}
+
+.device-card {
+  margin-bottom: 14px;
+}
+
+button {
+  background: #0284c7;
+  color: white;
+  border: 0;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: bold;
+}
+
+.widget-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.widget-card h3 {
+  margin-top: 0;
+}
+
+.widget-card h2 {
+  font-size: 23px;
+}
+
+input[type="range"] {
+  width: 100%;
+}
+
+footer {
+  text-align: center;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 600px) {
+  .app {
+    padding: 12px;
+  }
+
+  .stats {
+    gap: 7px;
+  }
+
+  .stat-card {
+    padding: 10px;
+  }
+
+  .stat-card h2 {
+    font-size: 16px;
+  }
+
+  .widget-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .topbar {
+    display: block;
+  }
+}
+
+
+
+
+/* LA3 v2.0 - Dark Dashboard Theme */
+
+body {
+  background: #202126;
+  color: #eeeeee;
+}
+
+.app {
+  background: #202126;
+  color: #eeeeee;
+  min-height: 100vh;
+}
+
+.topbar {
+  background: #292a30;
+  color: white;
+}
+
+.device-card,
+.device-list,
+.widget-card {
+  background: #292a30;
+  border: 1px solid #41434b;
+  border-radius: 12px;
+  color: white;
+}
+
+button {
+  background: #caff32;
+  color: #171717;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 600;
+  margin: 4px;
+}
+
+button:active {
+  transform: scale(0.96);
+}
+
+select,
+input {
+  background: #303137;
+  color: white;
+  border: 1px solid #555761;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+footer {
+  color: #aaaaaa;
+  text-align: center;
+}
+/* LA3 dotted dashboard workspace */
+
+.dashboard-canvas {
+  min-height: 350px;
+  padding: 20px;
+  margin-top: 15px;
+  border: 1px solid #41434b;
+  border-radius: 14px;
+
+  background-color: #202126;
+  background-image: radial-gradient(#555761 1px, transparent 1px);
+  background-size: 20px 20px;
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  align-content: start;
+}
+
+.dashboard-canvas .widget-card {
+  background: #292a30;
+  border: 1px solid #555761;
+  border-radius: 12px;
+  padding: 15px;
+}
+
+/* LA3 v2.0 Full Workspace */
+
+html, body, #root {
+  margin: 0;
+  min-height: 100%;
+  width: 100%;
+}
+
+body {
+  background: #202126;
+  color: #eeeeee;
+}
+
+.app {
+  min-height: 100vh;
+  padding: 10px;
+  box-sizing: border-box;
+  background: #202126;
+  color: white;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #292a30;
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.topbar h2 {
+  margin: 0;
+}
+
+.topbar span {
+  color: #caff32;
+}
+
+.dashboard-canvas {
+  position: relative;
+  height: calc(100dvh - 105px);
+  min-height: 500px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid #41434b;
+  border-radius: 14px;
+  background-color: #191a1f;
+  background-image: radial-gradient(#555761 1px, transparent 1px);
+  background-size: 20px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 12px;
+}
+
+.empty-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #888;
+  pointer-events: none;
+}
+
+.empty-message h2 {
+  color: #caff32;
+}
+
+.widget-card {
+  width: 145px;
+  min-height: 110px;
+  padding: 12px;
+  box-sizing: border-box;
+  background: #303137;
+  border: 1px solid #555761;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.widget-card h3 {
+  font-size: 14px;
+}
+
+.widget-card input[type="range"] {
+  width: 100%;
+}
+
+.add-widget-button {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 32px;
+  z-index: 20;
+  box-shadow: 0 4px 16px #0008;
+}
+
+.widget-library {
+  position: fixed;
+  z-index: 30;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 16px;
+  background: #292a30;
+  border: 1px solid #555761;
+  border-radius: 18px;
+  box-shadow: 0 0 30px #000b;
+}
+
+.library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.widget-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.widget-options button {
+  min-height: 45px;
+}
+
+button {
+  background: #caff32;
+  color: #171717;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.device-card {
+  background: #292a30;
+  padding: 12px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.resize-handle {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 24px;
+  height: 24px;
+  background: #caff32;
+  color: #171717;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: nwse-resize;
+  touch-action: none;
+}
