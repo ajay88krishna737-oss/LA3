@@ -64,11 +64,50 @@ body {
 .stat-card,
 .device-card,
 .widget-card {
-  background: #172033;
-  border: 1px solid #263449;
-  border-radius: 12px;
-  padding: 14px;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  width: 145px;
+  min-width: 90px;
+  min-height: 80px;
+  padding: 8px;
+  overflow: hidden;
+  color: white;
+  text-align: center;
+  background: linear-gradient(145deg, #30343c, #202329);
+  border: 1px solid #50565f;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #0006;
+  transition: box-shadow 0.2s;
 }
+
+.widget-card h3 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 4vw, 15px);
+}
+
+.widget-card button,
+.widget-card input,
+.widget-card svg {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.widget-card h3 {
+  font-size: clamp(10px, 5%, 16px);
+  margin: 2px;
+}
+
+.widget-card button,
+.widget-card input,
+.widget-card svg {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 
 .stat-card p,
 .device-card p {
@@ -221,13 +260,39 @@ footer {
   align-content: start;
 }
 
-.dashboard-canvas .widget-card {
-  background: #292a30;
-  border: 1px solid #555761;
-  border-radius: 12px;
-  padding: 15px;
+.widget-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  width: 145px;
+  min-width: 90px;
+  min-height: 80px;
+  padding: 8px;
+  overflow: hidden;
+  color: white;
+  text-align: center;
+  background: linear-gradient(145deg, #30343c, #202329);
+  border: 1px solid #50565f;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #0006;
+  transition: box-shadow 0.2s;
 }
 
+.widget-card h3 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 4vw, 15px);
+}
+
+.widget-card button,
+.widget-card input,
+.widget-card svg {
+  max-width: 100%;
+  box-sizing: border-box;
+}
 /* LA3 v2.0 Full Workspace */
 
 html, body, #root {
@@ -302,16 +367,38 @@ body {
 }
 
 .widget-card {
-  width: 145px;
-  min-height: 110px;
-  padding: 12px;
+  position: relative;
   box-sizing: border-box;
-  background: #303137;
-  border: 1px solid #555761;
-  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  width: 145px;
+  min-width: 90px;
+  min-height: 80px;
+  padding: 8px;
+  overflow: hidden;
+  color: white;
   text-align: center;
+  background: linear-gradient(145deg, #30343c, #202329);
+  border: 1px solid #50565f;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #0006;
+  transition: box-shadow 0.2s;
 }
 
+.widget-card h3 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 4vw, 15px);
+}
+
+.widget-card button,
+.widget-card input,
+.widget-card svg {
+  max-width: 100%;
+  box-sizing: border-box;
+}
 .widget-card h3 {
   font-size: 14px;
 }
@@ -350,8 +437,7 @@ body {
 .library-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
+  justify-content: space-between;}
 
 .widget-options {
   display: grid;
@@ -395,4 +481,233 @@ button {
   font-weight: bold;
   cursor: nwse-resize;
   touch-action: none;
+}
+
+/* LA3 ORIGINAL WIDGET DESIGNS */
+
+.widget-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  width: 145px;
+  min-width: 90px;
+  min-height: 80px;
+  padding: 8px;
+  overflow: hidden;
+  color: white;
+  text-align: center;
+  background: linear-gradient(145deg, #30343c, #202329);
+  border: 1px solid #50565f;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #0006;
+  transition: box-shadow 0.2s;
+}
+
+.widget-card h3 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 4vw, 15px);
+}
+
+.widget-card button,
+.widget-card input,
+.widget-card svg {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.widget-card h3 {
+  color: #caff32;
+  letter-spacing: 0.5px;
+}
+
+.widget-card button {
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.widget-card button:active {
+  transform: scale(0.88);
+  box-shadow: 0 0 18px #caff3288;
+}
+
+/* Custom slider */
+
+.widget-card input[type="range"] {
+  accent-color: #caff32;
+  cursor: pointer;
+}
+
+/* Animated LED glow */
+
+@keyframes la3-pulse {
+  0%, 100% { box-shadow: 0 0 5px #caff32; }
+  50% { box-shadow: 0 0 22px #caff32; }
+}
+
+.widget-card .led-on {
+  animation: la3-pulse 1.5s infinite;
+}
+
+/* Button press effect */
+
+@keyframes la3-glow {
+  0%, 100% { box-shadow: 0 0 5px #caff3244; }
+  50% { box-shadow: 0 0 18px #caff32aa; }
+}
+
+.widget-card .original-button {
+  border-radius: 50%;
+  min-width: 55px;
+  min-height: 55px;
+  background: linear-gradient(145deg, #dfff70, #a5d900);
+  animation: la3-glow 2s infinite;
+}
+
+/* Joystick design */
+
+.joystick-base {
+  width: 85%;
+  height: 75%;
+  min-height: 80px;
+  border-radius: 50%;
+  margin: 5px auto;
+  background: radial-gradient(circle, #454b54, #171a20);
+  border: 3px solid #caff32;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  touch-action: none;
+  box-shadow: 0 0 15px #caff3244;
+}
+
+.joystick-knob {
+  width: 35%;
+  height: 35%;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #e5ff83, #a5d900);
+  box-shadow: 0 0 18px #caff32;
+  pointer-events: none;
+}
+.widget-card .joystick-knob {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #e5ff83, #a5d900);
+  box-shadow: 0 0 15px #caff3288;
+}
+
+/* Chart animation */
+
+@keyframes la3-chart {
+  from { stroke-dashoffset: 300; }
+  to { stroke-dashoffset: 0; }
+}
+
+.widget-card svg path {
+  stroke-dasharray: 300;
+  animation: la3-chart 3s ease-in-out infinite alternate;
+}
+
+/* Widget hover */
+
+.widget-card:hover {
+  border-color: #caff32;
+  box-shadow: 0 0 15px #caff3222;
+}
+/* LA3 ORIGINAL SWITCH */
+.original-switch {
+  background: #383e46;
+  color: white;
+  border: 2px solid #777;
+  border-radius: 30px;
+  padding: 10px 25px;
+  font-weight: bold;
+  transition: 0.3s;
+}
+
+.original-switch.active {
+  background: #caff32;
+  color: #171a20;
+  border-color: #caff32;
+  box-shadow: 0 0 20px #caff32;
+}
+
+/* ORIGINAL BUTTON */
+.original-button {
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(145deg, #e5ff83, #a5d900);
+  color: #202126;
+  font-weight: bold;
+  box-shadow: 0 0 15px #caff3288;
+  transition: transform 0.15s;
+}
+
+.original-button:active {
+  transform: scale(0.85);
+}
+
+/* ANIMATED CHART */
+.chart-line {
+  animation: la3-chart 3s ease-in-out infinite alternate;
+}
+
+@keyframes la3-chart {
+  from { stroke-dashoffset: 300; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* JOYSTICK */
+.resize-handle {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #caff32;
+  background: #383e46;
+  border: 1px solid #caff32;
+  border-radius: 8px;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 20;
+  user-select: none;
+}
+.delete-zone {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  padding: 15px;
+  background: #442020;
+  border: 2px dashed #ff6262;
+  color: #ff7777;
+  border-radius: 16px;
+  text-align: center;
+  font-weight: bold;
+  z-index: 1000;
+  pointer-events: none;
+}
+.vertical-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 30px;
+  height: 75%;
+  min-height: 60px;
+  accent-color: #caff32;
+  touch-action: pan-y;
+}
+.horizontal-slider {
+  width: 90%;
+  height: 28px;
+  accent-color: #caff32;
+  touch-action: pan-x;
 }

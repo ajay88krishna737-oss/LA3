@@ -6,12 +6,19 @@ const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
   'Gauge', 'Chart', 'LED Indicator',
   'Joystick', 'RGB Light', 'Value Display',
-  'Button', 'Temperature', 'Alert Buzzer'
+  'Button', 'Temperature', 'Alert Buzzer','Drawing Pad','Voice Control'
 ]
 
 export default function App() {
   const [widgets, setWidgets] = useState([])
+  const [currentPage, setCurrentPage] = useState('workspace')
+  const [editingWidget, setEditingWidget] = useState(null)
+  const [widgetValues, setWidgetValues] = useState({})
+  const [voiceText, setVoiceText] = useState('Tap to speak')
+  const [voiceCommand, setVoiceCommand] = useState('')
+  const [drawings, setDrawings] = useState({})
   const [dragging, setDragging] = useState(null)
+  const [showDeleteZone, setShowDeleteZone] = useState(false)
   const [resizing, setResizing] = useState(null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [showConnection, setShowConnection] = useState(false)
@@ -64,20 +71,52 @@ async function scanBluetooth() {
         return [...prev, result.device]
       })
     })
-
     setBluetoothStatus('Scanning for devices...')
   } catch (error) {
     setBluetoothStatus('Bluetooth error: ' + error.message)
   }
 }
+function startVoiceControl() {
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition
+
+  if (!SpeechRecognition) {
+    setVoiceText('Speech recognition not supported')
+    return
+  }
+
+  const recognition = new SpeechRecognition()
+  recognition.lang = 'en-IN'
+  recognition.continuous = false
+  recognition.interimResults = false
+
+  setVoiceText('Listening...')
+
+  recognition.onresult = event => {
+    const command = event.results[0][0].transcript
+    setVoiceCommand(command)
+    setVoiceText('Heard: ' + command)
+  }
+
+  recognition.onerror = event => {
+    setVoiceText('Error: ' + event.error)
+  }
+
+  recognition.start()
+}
 function addWidget(type) {
     setWidgets(prev => [
       ...prev,
 {
-  id: Date.now() + Math.random(),
-  type,
-  x: 20,
-  y: 20
+id: Date.now() + Math.random(),
+type,
+title: type,
+pin: 'V0',
+min: 0,
+max: 100,
+x: 20,
+y: 20
 }
     ])
     setShowLibrary(false)
@@ -89,7 +128,7 @@ function addWidget(type) {
 function startResize(e, widget) {
   e.stopPropagation()
   e.preventDefault()
-
+e.currentTarget.setPointerCapture(e.pointerId)
   setResizing({
     id: widget.id,
     startX: e.clientX,
@@ -117,6 +156,8 @@ function handleResize(e) {
 }
 function startDrag(e, widget) {
   e.preventDefault()
+setShowDeleteZone(true)
+e.currentTarget.setPointerCapture(e.pointerId)
   setDragging({
     id: widget.id,
     offsetX: e.clientX - widget.x,
@@ -142,13 +183,72 @@ function handleDrag(e) {
 }
   return (
     <div className="app">
-      <header className="topbar">
-        <h2>LA3 <span>v2.0</span></h2>
-        <button onClick={() => setShowConnection(!showConnection)}>
-          ⚡ Connect Device
-        </button>
-      </header>
 
+<header className="topbar">
+  <h2>LA3 <span>v2.0</span></h2>
+
+  <div>
+    {currentPage === 'workspace' ? (
+      <button onClick={() => setCurrentPage('control')}>
+        💾 Save Workspace
+      </button>
+    ) : (
+      <button onClick={() => setCurrentPage('workspace')}>
+        ✏️ Edit
+      </button>
+    )}
+    {currentPage === 'workspace' && (
+      <button onClick={() => setShowConnection(!showConnection)}>
+        ⚡ Connect Device
+      </button>
+    )}
+  </div>
+{editingWidget !== null && (
+  <section className="widget-library">
+    <h3>⚙️ Widget Settings</h3>
+
+    <label>Widget Title</label>
+    <input
+      value={widgets.find(w => w.id === editingWidget)?.title || ''}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget ? {...w, title: e.target.value} : w
+      ))}
+    />
+
+    <label>Virtual Pin</label>
+    <select
+      value={widgets.find(w => w.id === editingWidget)?.pin || 'V0'}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget ? {...w, pin: e.target.value} : w
+      ))}
+    >
+      {Array.from({length: 100}, (_, i) => (
+        <option key={i} value={`V${i}`}>V{i}</option>
+      ))}
+    </select>
+
+    <label>Minimum Value</label>
+    <input
+      type="number"
+      value={widgets.find(w => w.id === editingWidget)?.min ?? 0}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget ? {...w, min: Number(e.target.value)} : w
+      ))}
+    />
+
+    <label>Maximum Value</label>
+    <input
+      type="number"
+      value={widgets.find(w => w.id === editingWidget)?.max ?? 100}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget ? {...w, max: Number(e.target.value)} : w
+      ))}
+    />
+
+    <button onClick={() => setEditingWidget(null)}>Save Settings</button>
+  </section>
+)}
+</header>
 {showConnection && (
   <section className="device-card">
     <h3>Add New Device</h3>
@@ -262,10 +362,33 @@ onPointerMove={e => {
   handleDrag(e)
   handleResize(e)
 }}
-onPointerUp={() => {
+
+
+onPointerUp={e => {
+  if (dragging) {
+    const zone = document.querySelector('.delete-zone')
+    const rect = zone?.getBoundingClientRect()
+
+    if (rect) {
+      const inside =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom
+
+      if (inside) {
+        setWidgets(prev =>
+          prev.filter(w => w.id !== dragging.id)
+        )
+      }
+    }
+  }
+
   setDragging(null)
   setResizing(null)
+  setShowDeleteZone(false)
 }}
+
   onPointerCancel={() => setDragging(null)}
 >      
   {widgets.length === 0 && (
@@ -280,7 +403,13 @@ onPointerUp={() => {
 <div
   className="widget-card"
   key={widget.id}
-  onPointerDown={e => startDrag(e, widget)}
+
+
+onPointerDown={e => {
+  if (currentPage !== 'workspace') return
+  if (e.target.closest('button, input, select, .joystick-base, .resize-handle')) return
+  startDrag(e, widget)
+}}
 style={{
   position: 'absolute',
   left: widget.x,
@@ -290,68 +419,293 @@ style={{
   touchAction: 'none',
   cursor: 'grab'
 }}
->         
-            <h3>{widget.type}</h3>
 
+>
+<div className="widget-heading">
+  <h3>{widget.title || widget.type}</h3>
+  {currentPage === 'workspace' && (
+    <button
+      className="settings-button"
+      onPointerDown={e => e.stopPropagation()}
+      onClick={() => setEditingWidget(widget.id)}
+    >
+      ⚙️
+    </button>
+  )}
+</div>         
             {widget.type === 'Switch' && (
-              <label>
-                <input type="checkbox" /> ON / OFF
-              </label>
-            )}
+  <button
+    className={`original-switch ${widgetValues[widget.id] ? 'active' : ''}`}
+    onPointerDown={e => e.stopPropagation()}
+    onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: !prev[widget.id]
+    }))}
+  >
+|    {widgetValues[widget.id] ? 'ON' : 'OFF'}
+  </button>
+)}
 
-            {widget.type.includes('Slider') && (
-              <input type="range" min="0" max="100" />
-            )}
-
+{widget.type === 'Horizontal Slider' && (
+  <input
+    className="horizontal-slider"
+    type="range"
+    min={widget.min ?? 0}
+    max={widget.max ?? 100}
+    value={widgetValues[widget.id] ?? (widget.min ?? 0)}
+    onChange={e => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: Number(e.target.value)
+    }))}
+    onPointerDown={e => e.stopPropagation()}
+    onTouchStart={e => e.stopPropagation()}
+  />
+)}
+           
             {widget.type === 'LED Indicator' && (
               <span style={{color: '#caff32'}}>● LED</span>
             )}
 
-            {widget.type === 'Button' && (
-              <button onClick={() => alert('Button pressed')}>PRESS</button>
-            )}
-
+{widget.type === 'Button' && (
+  <button
+    className="original-button"
+    onPointerDown={e => {
+      e.stopPropagation()
+      setWidgetValues(prev => ({ ...prev, [widget.id]: true }))
+    }}
+    onPointerUp={() => setWidgetValues(prev => ({
+      ...prev, [widget.id]: false
+    }))}
+    onPointerCancel={() => setWidgetValues(prev => ({
+      ...prev, [widget.id]: false
+    }))}
+    onPointerLeave={() => setWidgetValues(prev => ({
+      ...prev, [widget.id]: false
+    }))}
+  >
+    {widgetValues[widget.id] ? 'PRESSED' : 'PRESS'}
+  </button>
+)}
             {widget.type === 'Value Display' && <h2>--</h2>}
             {widget.type === 'Temperature' && <h2>-- °C</h2>}
             {widget.type === 'Gauge' && <h2>0%</h2>}
-            {widget.type === 'Chart' && <p>Chart data will appear here</p>}
-            {widget.type === 'Joystick' && <p>Joystick control</p>}
+{widget.type === 'Voice Control' && (
+  <div style={{
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '8px',
+    width: '100%'
+  }}>
+    <button
+      onPointerDown={e => e.stopPropagation()}
+      onClick={startVoiceControl}
+      style={{
+        background: '#caff32',
+        color: '#111',
+        borderRadius: '50%',
+        width: '64px',
+        height: '64px',
+        fontSize: '24px'
+      }}
+    >
+      🎤
+    </button>
+
+    <div style={{fontSize: '12px', overflowWrap: 'anywhere'}}>
+      {voiceText}
+    </div>
+
+    <div style={{fontSize: '11px', color: '#caff32'}}>
+      Command: {voiceCommand || 'None'}
+    </div>
+  </div>
+)}
+{widget.type === 'Drawing Pad' && (
+  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+    <canvas
+      width={600}
+      height={300}
+      style={{
+        width: '100%',
+        height: '150px',
+        background: '#171a20',
+        border: '1px solid #687',
+        borderRadius: '8px',
+        touchAction: 'none'
+      }}
+      ref={canvas => {
+        if (!canvas || canvas.dataset.ready) return
+        canvas.dataset.ready = 'true'
+        const ctx = canvas.getContext('2d')
+        ctx.strokeStyle = '#caff32'
+        ctx.lineWidth = 6
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+
+        let drawing = false
+
+        canvas.onpointerdown = e => {
+          e.stopPropagation()
+          drawing = true
+          canvas.setPointerCapture(e.pointerId)
+          const rect = canvas.getBoundingClientRect()
+          ctx.beginPath()
+          ctx.moveTo(
+            (e.clientX - rect.left) * 600 / rect.width,
+            (e.clientY - rect.top) * 300 / rect.height
+          )
+        }
+
+        canvas.onpointermove = e => {
+          if (!drawing) return
+          const rect = canvas.getBoundingClientRect()
+          ctx.lineTo(
+            (e.clientX - rect.left) * 600 / rect.width,
+            (e.clientY - rect.top) * 300 / rect.height
+          )
+          ctx.stroke()
+        }
+
+        canvas.onpointerup = () => {
+          drawing = false
+        }
+
+        canvas.onpointercancel = () => {
+          drawing = false
+        }
+
+        canvas.clearDrawing = () => ctx.clearRect(0, 0, 600, 300)
+      }}
+    />
+    <button
+      onPointerDown={e => e.stopPropagation()}
+      onClick={e => {
+        const canvas = e.currentTarget.parentElement.querySelector('canvas')
+        canvas?.clearDrawing?.()
+      }}
+    >
+      Clear
+    </button>
+  </div>
+)}
+  {widget.type === 'Chart' && (
+  <svg viewBox="0 0 200 100" width="100%" height="90">
+    <polyline
+      points="0,75 30,55 60,65 90,25 120,45 150,15 180,35 200,10"
+      fill="none"
+      stroke="#caff32"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray="300"
+      className="chart-line"
+    />
+  </svg>
+)}         
+
+{widget.type === 'Joystick' && (
+  <div
+    className="joystick-base"
+    onPointerDown={e => {
+      e.stopPropagation()
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }}
+    onPointerMove={e => {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+
+      const rect = e.currentTarget.getBoundingClientRect()
+      const x = e.clientX - rect.left - rect.width / 2
+      const y = e.clientY - rect.top - rect.height / 2
+      const limit = rect.width / 2 - 22
+      const distance = Math.hypot(x, y)
+      const scale = distance > limit ? limit / distance : 1
+
+      setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {
+          x: x * scale,
+          y: y * scale
+        }
+      }))
+    }}
+    onPointerUp={e => {
+      setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: { x: 0, y: 0 }
+      }))
+    }}
+  >
+    <div
+      className="joystick-knob"
+      style={{
+        transform: `translate(${widgetValues[widget.id]?.x || 0}px, ${widgetValues[widget.id]?.y || 0}px)`
+      }}
+    />
+  </div>
+)}           
             {widget.type === 'RGB Light' && <input type="color" />}
-            {widget.type === 'Vertical Slider' && <input type="range" />}
+{widget.type === 'Vertical Slider' && (
+  <input
+    className="vertical-slider"
+    type="range"
+    min="0"
+    max="100"
+    defaultValue="50"
+    onPointerDown={e => e.stopPropagation()}
+    onTouchStart={e => e.stopPropagation()}
+  />
+)}
+
             {widget.type === 'Alert Buzzer' && <button>Activate</button>}
-<div
-  className="resize-handle"
-  onPointerDown={e => startResize(e, widget)}
-  title="Resize widget"
->
-  ↘
-</div>
-            <button onClick={() => deleteWidget(widget.id)}>Delete</button>
+{currentPage === 'workspace' && (
+  <div
+    className="resize-handle"
+onPointerDown={e => {
+  e.stopPropagation()
+  startResize(e, widget)
+}}
+    onTouchStart={e => e.stopPropagation()}
+    title="Resize widget"
+  >
+    ↘
+  </div>
+)}
           </div>
         ))}
       </main>
+{currentPage === 'workspace' && showDeleteZone && (
+  <div className="delete-zone">
+    🗑 Drop here to delete
+  </div>
+)}
 
-      <button className="add-widget-button"
-        onClick={() => setShowLibrary(!showLibrary)}>
-        +
-      </button>
+{currentPage === 'workspace' && (
+  <button
+    className="add-widget-button"
+    onClick={() => setShowLibrary(!showLibrary)}
+  >
+    +
+  </button>
+)}
 
-      {showLibrary && (
-        <section className="widget-library">
-          <div className="library-heading">
-            <h3>Select Widget</h3>
-            <button onClick={() => setShowLibrary(false)}>✕</button>
-          </div>
+{currentPage === 'workspace' && showLibrary && (
+  <section className="widget-library">
+    <div className="library-heading">
+      <h3>Select Widget</h3>
+      <button onClick={() => setShowLibrary(false)}>✕</button>
+    </div>
 
-          <div className="widget-options">
-            {widgetTypes.map(type => (
-              <button key={type} onClick={() => addWidget(type)}>
-                + {type}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+    <div className="widget-options">
+      {widgetTypes.map(type => (
+        <button key={type} onClick={() => addWidget(type)}>
+          + {type}
+        </button>
+      ))}
+    </div>
+  </section>
+)}
+
     </div>
   )
 }
