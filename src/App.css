@@ -745,3 +745,87 @@ button {
 .brand h2 {
   margin: 0;
 }
+.camera-view {
+  width: 100%;
+  min-height: 130px;
+  padding: 10px;
+  background: #171a20;
+  border: 1px solid #687;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.camera-view p {
+  color: #caff32;
+}
+
+.camera-view button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #caff32;
+  color: #111;
+}
+/* LA3 My Templates Page */
+
+.templates-page {
+  padding: 20px;
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.templates-page > h2 {
+  font-size: 25px;
+  margin-bottom: 5px;
+}
+
+.templates-page > p {
+  color: #9ca3af;
+  margin-bottom: 22px;
+}
+
+.create-project-card,
+.project-card {
+  width: 100%;
+  min-height: 85px;
+  margin-bottom: 15px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #171c25;
+  border: 1px solid #343d4b;
+  color: white;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.create-project-card {
+  border: 1px dashed #caff32;
+  color: #caff32;
+  text-align: center;
+  cursor: pointer;
+}
+
+.create-project-card h3,
+.project-card h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.project-card {
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.project-card:active,
+.create-project-card:active {
+  background: #252d38;
+  transform: scale(0.98);
+}
+.delete-project-button {
+  margin-top: 14px;
+  padding: 8px 14px;
+  background: #352025;
+  color: #ff7272;
+  border: 1px solid #793b43;
+  border-radius: 8px;
+  cursor: pointer;
+}

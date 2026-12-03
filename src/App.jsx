@@ -1,5 +1,5 @@
-
-import { useState, useRef } from 'react'
+ 
+import { useState, useRef, useEffect } from 'react'
 import { BleClient } from '@capacitor-community/bluetooth-le'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { connect } from 'mqtt'
@@ -8,12 +8,49 @@ const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
   'Gauge', 'Chart', 'LED Indicator',
   'Joystick', 'RGB Light', 'Value Display',
-  'Button', 'Temperature', 'Alert Buzzer','Drawing Pad','Voice Control'
+  'Button', 'Temperature', 'Alert Buzzer','Drawing Pad','Voice Control','Camera View'
 ]
 
 export default function App() {
-  const [widgets, setWidgets] = useState([])
-  const [currentPage, setCurrentPage] = useState('workspace')
+const [widgets, setWidgets] = useState(() => {
+  try {
+    return JSON.parse(localStorage.getItem('la3Widgets') || '[]')
+  } catch {
+    return []
+  }
+})
+
+
+const [cameraPhotos, setCameraPhotos] = useState(() => {
+  try {
+    return JSON.parse(localStorage.getItem('la3CameraPhotos') || '[]')
+  } catch {
+    return []
+  }
+})
+
+const [showCameraGallery, setShowCameraGallery] = useState(false)
+const [currentPage, setCurrentPage] = useState('templates')
+
+const [projects, setProjects] = useState(() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('la3Projects') || 'null')
+    if (saved?.length) return saved
+
+    return [{
+      id: 'project-' + Date.now(),
+      name: 'My First Project',
+      widgets: JSON.parse(localStorage.getItem('la3Widgets') || '[]'),
+      devices: JSON.parse(localStorage.getItem('la3Devices') || '[]')
+    }]
+  } catch {
+    return []
+  }
+})
+
+const [currentProjectId, setCurrentProjectId] = useState(null)
+const [projectName, setProjectName] = useState('')
+const [showCreateProject, setShowCreateProject] = useState(false)
   const [editingWidget, setEditingWidget] = useState(null)
   const [widgetValues, setWidgetValues] = useState({})
   const [voiceText, setVoiceText] = useState('Tap to speak')
@@ -41,7 +78,19 @@ export default function App() {
   const [bluetoothName, setBluetoothName] = useState('')
   const [bluetoothDevices, setBluetoothDevices] = useState([])
   const [bluetoothStatus, setBluetoothStatus] = useState('Not scanning')
+useEffect(() => {
+  if (!currentProjectId) return
 
+  setProjects(prev => prev.map(project =>
+    project.id === currentProjectId
+      ? { ...project, widgets, devices }
+      : project
+  ))
+}, [widgets, devices, currentProjectId])
+
+useEffect(() => {
+  localStorage.setItem('la3Projects', JSON.stringify(projects))
+}, [projects])
 
 function connectMQTT() {
   if (!mqttServer.trim()) {
@@ -171,22 +220,38 @@ async function startVoiceControl() {
     setVoiceText('Voice error: ' + (error?.message || 'Please try again'))
   }
 }
+
 function addWidget(type) {
-    setWidgets(prev => [
+  setWidgets(prev => {
+    const usedPins = new Set(prev.map(w => w.pin))
+
+    const freePin = Array.from(
+      {length: 100},
+      (_, i) => `V${i}`
+    ).find(pin => !usedPins.has(pin))
+
+    if (!freePin) {
+      alert('All virtual pins are occupied!')
+      return prev
+    }
+
+    return [
       ...prev,
-{
-id: Date.now() + Math.random(),
-type,
-title: type,
-pin: 'V0',
-min: 0,
-max: 100,
-x: 20,
-y: 20
+      {
+        id: Date.now() + Math.random(),
+        type,
+        title: type,
+        pin: freePin,
+        min: 0,
+        max: 100,
+        x: 20,
+        y: 20
+      }
+    ]
+  })
+
+  setShowLibrary(false)
 }
-    ])
-    setShowLibrary(false)
-  }
 
   function deleteWidget(id) {
     setWidgets(prev => prev.filter(w => w.id !== id))
@@ -247,6 +312,136 @@ function handleDrag(e) {
       : w
   ))
 }
+  function saveCameraPhoto(widget) {
+    const image = document.getElementById(`camera-${widget.id}`)
+
+    if (!image || !image.complete || !image.naturalWidth) {
+      alert('Camera image is not ready')
+      return
+    }
+
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+
+      const photo = canvas.toDataURL('image/jpeg', 0.85)
+
+      const updated = [
+        {
+          id: Date.now(),
+          title: widget.title || 'Camera Photo',
+          src: photo,
+          date: new Date().toLocaleString()
+        },
+        ...cameraPhotos
+      ].slice(0, 10)
+
+      localStorage.setItem('la3CameraPhotos', JSON.stringify(updated))
+      setCameraPhotos(updated)
+      alert('Photo saved in LA3 Gallery!')
+    } catch (error) {
+      alert('Snapshot failed. This camera may block photo capture.')
+    }
+  }
+function createProject() {
+  const name = projectName.trim()
+
+  if (!name) {
+    alert('Enter project name')
+    return
+  }
+
+  const project = {
+    id: 'project-' + Date.now(),
+    name,
+    widgets: [],
+    devices: []
+  }
+
+  setProjects(prev => [...prev, project])
+  setProjectName('')
+  setShowCreateProject(false)
+}
+
+function openProject(project, action) {
+  setCurrentProjectId(project.id)
+  setWidgets(project.widgets || [])
+  setDevices(project.devices || [])
+  setCurrentPage(action === 'control' ? 'control' : 'workspace')
+  setShowConnection(action === 'connect')
+  setEditingWidget(null)
+}
+
+if (currentPage === 'templates') {
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <img src="/la3-logo.png" alt="LA3 Logo" />
+          <h2>LA3 <span>v2.0</span></h2>
+        </div>
+      </header>
+
+      <main className="templates-page">
+        <h2>My Templates</h2>
+        <p>Your IoT Projects</p>
+
+        <button
+          className="create-project-card"
+          onClick={() => setShowCreateProject(true)}
+        >
+          <h3>＋ Create New Template</h3>
+        </button>
+
+        {projects.map(project => (
+          <section
+            className="project-card"
+            key={project.id}
+            onClick={() => openProject(project, 'workspace')}
+          >
+            <h3>{project.name}</h3>
+
+            <button
+              className="delete-project-button"
+              onClick={e => {
+                e.stopPropagation()
+
+                if (window.confirm(`Delete "${project.name}"?`)) {
+                  setProjects(prev =>
+                    prev.filter(item => item.id !== project.id)
+                  )
+                }
+              }}
+            >
+              🗑️ Delete
+            </button>
+          </section>
+
+        ))}
+        {showCreateProject && (
+          <section className="widget-library">
+            <h3>Create Template</h3>
+
+            <input
+              value={projectName}
+              onChange={e => setProjectName(e.target.value)}
+              placeholder="Enter project name"
+            />
+
+            <button onClick={createProject}>Create</button>
+            <button onClick={() => setShowCreateProject(false)}>
+              Cancel
+            </button>
+          </section>
+        )}
+      </main>
+    </div>
+  )
+}
   return (
     <div className="app">
 
@@ -271,6 +466,12 @@ function handleDrag(e) {
         ⚡ Connect Device
       </button>
     )}
+      <button onClick={() => {
+        setShowConnection(false)
+        setCurrentPage('templates')
+      }}>
+        📁 My Templates
+      </button>
   </div>
 {editingWidget !== null && (
   <section className="widget-library">
@@ -283,18 +484,35 @@ function handleDrag(e) {
         w.id === editingWidget ? {...w, title: e.target.value} : w
       ))}
     />
+<label>Virtual Pin</label>
+<select
+  value={widgets.find(w => w.id === editingWidget)?.pin || 'V0'}
+  onChange={e => {
+    const pin = e.target.value
+    const used = widgets.some(w =>
+      w.id !== editingWidget && w.pin === pin
+    )
 
-    <label>Virtual Pin</label>
-    <select
-      value={widgets.find(w => w.id === editingWidget)?.pin || 'V0'}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget ? {...w, pin: e.target.value} : w
-      ))}
-    >
-      {Array.from({length: 100}, (_, i) => (
-        <option key={i} value={`V${i}`}>V{i}</option>
-      ))}
-    </select>
+    if (used) {
+      alert('Pin already in use! Choose another pin.')
+      return
+    }
+
+    setWidgets(prev => prev.map(w =>
+      w.id === editingWidget ? {...w, pin} : w
+    ))
+  }}
+>
+  {Array.from({length: 100}, (_, i) => `V${i}`)
+    .filter(pin =>
+      pin === widgets.find(w => w.id === editingWidget)?.pin ||
+      !widgets.some(w => w.id !== editingWidget && w.pin === pin)
+    )
+    .map(pin => (
+      <option key={pin} value={pin}>{pin}</option>
+    ))}
+</select>
+
 
     <label>Minimum Value</label>
     <input
@@ -314,6 +532,19 @@ function handleDrag(e) {
       ))}
     />
 
+{widgets.find(w => w.id === editingWidget)?.type === 'Camera View' && (
+  <>
+    <label>Camera Stream URL</label>
+    <input
+      type="url"
+      placeholder="http://192.168.4.1/stream"
+      value={widgets.find(w => w.id === editingWidget)?.cameraUrl || ''}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget ? {...w, cameraUrl: e.target.value} : w
+      ))}
+    />
+  </>
+)}
     <button onClick={() => setEditingWidget(null)}>Save Settings</button>
   </section>
 )}
@@ -784,8 +1015,71 @@ style={{
     onTouchStart={e => e.stopPropagation()}
   />
 )}
+{widget.type === 'Camera View' && (
+  <div className="camera-view">
+    <p>📷 {widget.title || 'Camera View'}</p>
 
-            {widget.type === 'Alert Buzzer' && <button>Activate</button>}
+    {widget.cameraUrl ? (
+<img
+  id={`camera-${widget.id}`}
+  src={widget.cameraUrl}
+        alt="ESP32 Camera Live View"
+        style={{
+          width: '100%',
+          maxHeight: '220px',
+          objectFit: 'contain',
+          borderRadius: '8px'
+        }}
+        onPointerDown={e => e.stopPropagation()}
+        onError={e => {
+          e.currentTarget.style.display = 'none'
+        }}
+      />
+    ) : (
+      <p>Camera URL not configured</p>
+    )}
+
+    <button
+      onPointerDown={e => e.stopPropagation()}
+      onClick={() => setEditingWidget(widget.id)}
+    >
+      Camera Settings
+    </button>
+<button
+  onPointerDown={e => e.stopPropagation()}
+  onClick={() => saveCameraPhoto(widget)}
+>
+  Save Photo
+</button>
+<button
+  onPointerDown={e => e.stopPropagation()}
+  onClick={() => setShowCameraGallery(!showCameraGallery)}
+>
+  🖼️ Camera Gallery ({cameraPhotos.length})
+</button>
+
+{showCameraGallery && (
+  <div>
+    <h4>Saved Camera Photos</h4>
+    {cameraPhotos.length === 0 ? (
+      <p>No photos saved yet</p>
+    ) : (
+      cameraPhotos.map(photo => (
+        <div key={photo.id}>
+          <img
+            src={photo.src}
+            alt={photo.title}
+            style={{ width: '100%', borderRadius: '8px' }}
+          />
+          <p>{photo.date}</p>
+        </div>
+      ))
+    )}
+  </div>
+)}
+  </div>
+)}
+
 {currentPage === 'workspace' && (
   <div
     className="resize-handle"
