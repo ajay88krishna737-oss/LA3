@@ -729,3 +729,19 @@ button {
   accent-color: #caff32;
   touch-action: pan-x;
 }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.brand h2 {
+  margin: 0;
+}

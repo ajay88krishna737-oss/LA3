@@ -1,7 +1,8 @@
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { BleClient } from '@capacitor-community/bluetooth-le'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
+import { connect } from 'mqtt'
 import './App.css'
 const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
@@ -31,11 +32,55 @@ export default function App() {
   const [wifiMode, setWifiMode] = useState('router')
   const [wifiPassword, setWifiPassword] = useState('')
   const [mqttServer, setMqttServer] = useState('')
+  const [mqttPort, setMqttPort] = useState('8884')
+  const [mqttUsername, setMqttUsername] = useState('')
+  const [mqttPassword, setMqttPassword] = useState('')
+  const [mqttTLS, setMqttTLS] = useState(true)
+  const [mqttStatus, setMqttStatus] = useState('Disconnected')
+  const mqttClient = useRef(null)
   const [bluetoothName, setBluetoothName] = useState('')
   const [bluetoothDevices, setBluetoothDevices] = useState([])
   const [bluetoothStatus, setBluetoothStatus] = useState('Not scanning')
 
 
+function connectMQTT() {
+  if (!mqttServer.trim()) {
+    setMqttStatus('Enter broker address')
+    return
+  }
+
+  if (mqttClient.current) {
+    mqttClient.current.end(true)
+  }
+
+  const protocol = mqttTLS ? 'wss' : 'ws'
+  const brokerUrl = `${protocol}://${mqttServer.trim()}:${mqttPort}/mqtt`
+
+  setMqttStatus('Connecting...')
+
+  const client = connect(brokerUrl, {
+    username: mqttUsername || undefined,
+    password: mqttPassword || undefined,
+    reconnectPeriod: 3000,
+    connectTimeout: 10000,
+    clean: true
+  })
+
+  mqttClient.current = client
+
+  client.on('connect', () => setMqttStatus('Connected'))
+  client.on('reconnect', () => setMqttStatus('Reconnecting...'))
+  client.on('error', error => setMqttStatus('Error: ' + error.message))
+  client.on('close', () => setMqttStatus('Disconnected'))
+}
+
+function disconnectMQTT() {
+  if (mqttClient.current) {
+    mqttClient.current.end(true)
+    mqttClient.current = null
+  }
+  setMqttStatus('Disconnected')
+}
 function addDevice() {
   if (!deviceName.trim()) {
     alert('Enter device name')
@@ -206,8 +251,11 @@ function handleDrag(e) {
     <div className="app">
 
 <header className="topbar">
-  <h2>LA3 <span>v2.0</span></h2>
 
+<div className="brand">
+  <img src="/la3-logo.png" alt="LA3 Logo" />
+  <h2>LA3 <span>v2.0</span></h2>
+</div>
   <div>
     {currentPage === 'workspace' ? (
       <button onClick={() => setCurrentPage('control')}>
@@ -326,14 +374,54 @@ function handleDrag(e) {
     />
   </>
 )}
-    {connectionType === 'MQTT' && (
-      <input
-        placeholder="MQTT Server Address"
-        value={mqttServer}
-        onChange={e => setMqttServer(e.target.value)}
-      />
-    )}
 
+{connectionType === 'MQTT' && (
+  <>
+    <input
+      placeholder="MQTT Broker URL (e.g. broker.example.com)"
+      value={mqttServer}
+      onChange={e => setMqttServer(e.target.value)}
+    />
+
+    <input
+      placeholder="MQTT Port (8883 for TLS)"
+      type="number"
+      value={mqttPort}
+      onChange={e => setMqttPort(e.target.value)}
+    />
+
+    <input
+      placeholder="MQTT Username"
+      value={mqttUsername}
+      onChange={e => setMqttUsername(e.target.value)}
+    />
+
+    <input
+      placeholder="MQTT Password"
+      type="password"
+      value={mqttPassword}
+      onChange={e => setMqttPassword(e.target.value)}
+    />
+
+    <label>
+      <input
+        type="checkbox"
+        checked={mqttTLS}
+        onChange={e => setMqttTLS(e.target.checked)}
+      />
+      Enable secure TLS
+    </label>
+    <p>MQTT Status: {mqttStatus}</p>
+
+    <button type="button" onClick={connectMQTT}>
+      Connect MQTT
+    </button>
+
+    <button type="button" onClick={disconnectMQTT}>
+      Disconnect MQTT
+    </button>
+  </>
+)}
 {connectionType === 'Bluetooth' && (
   <>
     <button onClick={scanBluetooth}>
