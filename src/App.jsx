@@ -35,16 +35,28 @@ export default function App() {
   const [bluetoothDevices, setBluetoothDevices] = useState([])
   const [bluetoothStatus, setBluetoothStatus] = useState('Not scanning')
 
+
 function addDevice() {
   if (!deviceName.trim()) {
     alert('Enter device name')
     return
   }
 
+  const randomBytes = new Uint8Array(32)
+  crypto.getRandomValues(randomBytes)
+
+  const deviceSecret = Array.from(randomBytes)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('')
+
+  const deviceId = `LA3-${selectedBoard.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${Date.now()}`
+
   setDevices(prev => [
     ...prev,
     {
       id: Date.now(),
+      deviceId,
+      deviceSecret,
       name: deviceName,
       board: selectedBoard,
       connection: connectionType,
@@ -54,7 +66,8 @@ function addDevice() {
 
   setDeviceName('')
   setShowConnection(false)
-}  
+}
+
 async function scanBluetooth() {
   try {
     setBluetoothStatus('Scanning...')
@@ -349,19 +362,38 @@ function handleDrag(e) {
   <section className="device-card">
     <h3>My Devices</h3>
 
-    {devices.map(device => (
-      <div key={device.id}>
-        <h4>{device.name}</h4>
-        <p>Board: {device.board}</p>
-        <p>Connection: {device.connection}</p>
-        <p>Status: {device.status}</p>
-        <button onClick={() =>
-          setDevices(prev => prev.filter(d => d.id !== device.id))
-        }>
-          Delete Device
-        </button>
-      </div>
-    ))}
+
+{devices.map(device => (
+  <div key={device.id}>
+    <h4>{device.name}</h4>
+    <p>Board: {device.board}</p>
+    <p>Connection: {device.connection}</p>
+    <p>Status: {device.status}</p>
+
+    <p>Device ID: {device.deviceId}</p>
+    <button onClick={() => navigator.clipboard.writeText(device.deviceId)}>
+      Copy Device ID
+    </button>
+
+    <p>Device Secret: {device.deviceSecret}</p>
+    <button onClick={() => navigator.clipboard.writeText(device.deviceSecret)}>
+      Copy Device Secret
+    </button>
+
+    <button onClick={() => navigator.clipboard.writeText(
+      `#define LA3_DEVICE_ID "${device.deviceId}"\n#define LA3_DEVICE_SECRET "${device.deviceSecret}"`
+    )}>
+      Copy ESP32 Code
+    </button>
+
+    <button onClick={() =>
+      setDevices(prev => prev.filter(d => d.id !== device.id))
+    }>
+      Delete Device
+    </button>
+  </div>
+))}
+
   </section>
 )}
 <main
