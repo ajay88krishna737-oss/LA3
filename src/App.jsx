@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
 import { BleClient } from '@capacitor-community/bluetooth-le'
+import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import './App.css'
 const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
@@ -76,34 +77,41 @@ async function scanBluetooth() {
     setBluetoothStatus('Bluetooth error: ' + error.message)
   }
 }
-function startVoiceControl() {
-  const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition
 
-  if (!SpeechRecognition) {
-    setVoiceText('Speech recognition not supported')
-    return
+async function startVoiceControl() {
+  try {
+    const permission = await SpeechRecognition.requestPermissions()
+
+    if (permission.speechRecognition !== 'granted') {
+      setVoiceText('Microphone permission denied')
+      return
+    }
+
+    const { available } = await SpeechRecognition.available()
+
+    if (!available) {
+      setVoiceText('Speech recognition unavailable')
+      return
+    }
+
+    setVoiceText('Listening...')
+
+    const result = await SpeechRecognition.start({
+      language: 'en-IN',
+      maxResults: 1,
+      prompt: 'Speak a command',
+      popup: true,
+      partialResults: false
+    })
+
+    const spoken = result.matches?.[0] || 'No speech detected'
+
+    setVoiceText('Heard: ' + spoken)
+    setVoiceCommand(spoken)
+
+  } catch (error) {
+    setVoiceText('Voice error: ' + (error?.message || 'Please try again'))
   }
-
-  const recognition = new SpeechRecognition()
-  recognition.lang = 'en-IN'
-  recognition.continuous = false
-  recognition.interimResults = false
-
-  setVoiceText('Listening...')
-
-  recognition.onresult = event => {
-    const command = event.results[0][0].transcript
-    setVoiceCommand(command)
-    setVoiceText('Heard: ' + command)
-  }
-
-  recognition.onerror = event => {
-    setVoiceText('Error: ' + event.error)
-  }
-
-  recognition.start()
 }
 function addWidget(type) {
     setWidgets(prev => [
