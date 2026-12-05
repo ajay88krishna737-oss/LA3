@@ -1,4 +1,4 @@
- 
+import { supabase } from './supabaseClient'
 import { useState, useRef, useEffect } from 'react'
 import { registerPlugin } from '@capacitor/core'
 import { BleClient } from '@capacitor-community/bluetooth-le'
@@ -39,6 +39,52 @@ const hardwareProtocols = [
 ]
 
 export default function App() {
+const [user, setUser] = useState(null)
+const [authLoading, setAuthLoading] = useState(true)
+
+useEffect(() => {
+  supabase.auth.getSession().then(({ data, error }) => {
+    if (error) console.error('Session error:', error)
+    setUser(data?.session?.user ?? null)
+    setAuthLoading(false)
+  })
+
+  const { data: { subscription } } =
+    supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+      setAuthLoading(false)
+    })
+
+  return () => subscription.unsubscribe()
+}, [])
+
+const [email, setEmail] = useState('')
+const [password, setPassword] = useState('')
+const [isSignUp, setIsSignUp] = useState(false)
+
+async function handleAuth() {
+  if (!email || !password) {
+    alert('Enter email and password')
+    return
+  }
+
+  const { data, error } = isSignUp
+    ? await supabase.auth.signUp({ email, password })
+    : await supabase.auth.signInWithPassword({ email, password })
+
+  if (error) {
+    alert(error.message)
+    return
+  }
+
+  if (isSignUp && !data.session) {
+    alert('Account created! Check your email to confirm your account.')
+  }
+}
+async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  if (error) alert(error.message)
+}
 const [widgets, setWidgets] = useState(() => {
   try {
     return JSON.parse(localStorage.getItem('la3Widgets') || '[]')
@@ -75,6 +121,98 @@ const [projects, setProjects] = useState(() => {
   }
 })
 
+useEffect(() => {
+    if (!user) {
+      setProjectsOwnerId(null)
+      return
+    }
+
+    let cancelled = false
+
+    async function loadCloudProjects() {
+      setProjectsOwnerId(null)
+
+      const { data: cloudProjects, error } = await supabase
+        .from('projects')
+        .select('*')
+        .eq('user_id', user.id)
+
+      if (error) {
+        console.error('Project loading failed:', error)
+        alert('Could not load cloud projects: ' + error.message)
+        return
+      }
+
+      if (cancelled) return
+
+      const migrationKey = 'la3Migrated_' + user.id
+      const migrationOwner = localStorage.getItem('la3ProjectsMigrationOwner')
+      let finalProjects = cloudProjects || []
+
+      const canMigrateLocal =
+        !migrationOwner || migrationOwner === user.id
+
+      if (
+        !localStorage.getItem(migrationKey) &&
+        finalProjects.length === 0 &&
+        canMigrateLocal
+      ) {
+        let localProjects = []
+
+        try {
+          localProjects = JSON.parse(
+            localStorage.getItem('la3Projects') || '[]'
+          )
+        } catch {
+          localProjects = []
+        }
+
+        if (localProjects.length > 0) {
+          const rows = localProjects.map(project => ({
+            id: String(project.id),
+            user_id: user.id,
+            name: project.name,
+            widgets: project.widgets || [],
+            devices: project.devices || []
+          }))
+
+          const { data: migrated, error: migrationError } =
+            await supabase.from('projects').insert(rows).select()
+
+          if (migrationError) {
+            console.error('Project migration failed:', migrationError)
+            alert('Project migration failed: ' + migrationError.message)
+            return
+          }
+
+          finalProjects = migrated || []
+        }
+
+        localStorage.setItem('la3ProjectsMigrationOwner', user.id)
+        localStorage.setItem(migrationKey, 'true')
+      } else if (migrationOwner && migrationOwner !== user.id) {
+        localStorage.setItem(migrationKey, 'true')
+      } else if (finalProjects.length > 0 && !migrationOwner) {
+        localStorage.setItem('la3ProjectsMigrationOwner', user.id)
+      }
+
+      if (cancelled) return
+
+      setProjects(finalProjects)
+      setCurrentProjectId(null)
+      setWidgets([])
+      setDevices([])
+      setProjectsOwnerId(user.id)
+    }
+
+    loadCloudProjects()
+
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+const [projectsOwnerId, setProjectsOwnerId] = useState(null)
 const [currentProjectId, setCurrentProjectId] = useState(null)
 const [projectName, setProjectName] = useState('')
 const [showCreateProject, setShowCreateProject] = useState(false)
@@ -381,18 +519,47 @@ useEffect(() => {
   return () => clearInterval(timer)
 }, [devices, esp32IP, widgets, hardwareItems])
 useEffect(() => {
-  if (!currentProjectId) return
+  if (!user || projectsOwnerId !== user.id || !currentProjectId) return
 
   setProjects(prev => prev.map(project =>
     project.id === currentProjectId
       ? { ...project, widgets, devices }
       : project
   ))
-}, [widgets, devices, currentProjectId])
+}, [widgets, devices, currentProjectId, projectsOwnerId, user])
 
 useEffect(() => {
-  localStorage.setItem('la3Projects', JSON.stringify(projects))
-}, [projects])
+  if (!projectsOwnerId || !user || projectsOwnerId !== user.id) return
+
+  if (projects.length === 0) return
+
+  const saveCloudProjects = async () => {
+    const rows = projects.map(project => ({
+      id: String(project.id),
+      user_id: user.id,
+      name: project.name,
+      widgets: project.widgets || [],
+      devices: project.devices || [],
+      updated_at: new Date().toISOString()
+    }))
+
+    const { error } = await supabase
+      .from('projects')
+      .upsert(rows, { onConflict: 'id' })
+
+    if (error) {
+      console.error('Cloud save failed:', error)
+      alert('Cloud save failed: ' + error.message)
+    }
+  }
+
+  saveCloudProjects()
+}, [projects, projectsOwnerId, user])
+
+useEffect(() => {
+    if (!user || projectsOwnerId !== user.id) return
+    localStorage.setItem('la3Projects', JSON.stringify(projects))
+  }, [projects, projectsOwnerId, user])
 
 function connectMQTT() {
   if (!mqttServer.trim()) {
@@ -836,6 +1003,59 @@ function openProject(project, action) {
   setShowConnection(action === 'connect')
   setEditingWidget(null)
 }
+if (authLoading) {
+  return (
+    <div className="app" style={{display:'flex', justifyContent:'center', alignItems:'center', minHeight:'100vh'}}>
+      <h2>LA3 is loading...</h2>
+    </div>
+  )
+}
+
+if (!user) {
+  return (
+    <div className="app" style={{
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      alignItems: 'center',
+      minHeight: '100vh',
+      padding: '25px'
+    }}>
+      <h1>⚡ LA3 <span>v2.0</span></h1>
+      <h2>Universal IoT Platform</h2>
+
+      <h3>{isSignUp ? 'Create Your Account' : 'Welcome Back'}</h3>
+
+      <input
+        type="email"
+        placeholder="Enter your email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+      />
+
+      <input
+        type="password"
+        placeholder="Enter your password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+      />
+
+      <button onClick={handleAuth}>
+        {isSignUp ? 'Create Account' : 'Login'}
+      </button>
+
+      <p>
+        {isSignUp ? 'Already have an account?' : "Don't have an account?"}
+      </p>
+
+      <button onClick={() => setIsSignUp(!isSignUp)}>
+        {isSignUp ? 'Login Instead' : 'Sign Up'}
+      </button>
+    </div>
+  )
+}
 
 if (currentPage === 'templates') {
   return (
@@ -866,20 +1086,38 @@ if (currentPage === 'templates') {
           >
             <h3>{project.name}</h3>
 
-            <button
-              className="delete-project-button"
-              onClick={e => {
-                e.stopPropagation()
+<button
+  className="delete-project-button"
+  onClick={async e => {
+    e.stopPropagation()
 
-                if (window.confirm(`Delete "${project.name}"?`)) {
-                  setProjects(prev =>
-                    prev.filter(item => item.id !== project.id)
-                  )
-                }
-              }}
-            >
-              🗑️ Delete
-            </button>
+    if (!window.confirm(`Delete "${project.name}"?`)) return
+
+    if (!user || projectsOwnerId !== user.id) {
+      alert('Projects are still loading. Please try again.')
+      return
+    }
+
+    const { error } = await supabase
+      .from('projects')
+      .delete()
+      .eq('id', String(project.id))
+      .eq('user_id', user.id)
+
+    if (error) {
+      alert('Delete failed: ' + error.message)
+      return
+    }
+
+    setProjects(prev =>
+      prev.filter(item => item.id !== project.id)
+    )
+  }}
+>
+  🗑️ Delete
+</button>
+
+
           </section>
 
         ))}
