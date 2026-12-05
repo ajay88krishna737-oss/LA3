@@ -134,6 +134,7 @@ const [bluetoothConnectedIds, setBluetoothConnectedIds] = useState([])
 const [usbDevices, setUsbDevices] = useState([])
 const [usbStatus, setUsbStatus] = useState('Not connected')
 const [usbConnectedId, setUsbConnectedId] = useState(null)
+const [usbBaudRate, setUsbBaudRate] = useState(115200)
 const [esp32IP, setEsp32IP] = useState('10.22.152.251')
 const [deviceIP, setDeviceIP] = useState('')
 const [mq135Value, setMq135Value] = useState(null)
@@ -310,6 +311,27 @@ if (!bluetoothConnectedIds.includes(bleDeviceId)) {
 
   return
 }
+if (device.connection === 'USB Serial') {
+  const config = device.connectionConfig?.usb || {}
+
+  if (device.status !== 'Connected') {
+    throw new Error('Connect USB first using the device card')
+  }
+
+  const command = {
+    deviceId: device.deviceId,
+    board: device.board,
+    pin: gpio,
+    value: value ? 1 : 0,
+    virtualPin: widget.pin || hardware.virtualPin || 'V0'
+  }
+
+  await UsbSerial.write({
+    data: JSON.stringify(command) + '\n'
+  })
+
+  return
+}
 const targetIP =
   device.connection === 'Wi-Fi'
     ? device.connectionConfig?.wifi?.ip
@@ -483,6 +505,10 @@ bluetooth: {
   deviceId: bluetoothDeviceId,
   serviceUUID: bluetoothServiceUUID.trim(),
   characteristicUUID: bluetoothCharacteristicUUID.trim()
+},
+usb: {
+  deviceId: usbConnectedId,
+  baudRate: usbBaudRate
 }
         }
       }
@@ -554,6 +580,47 @@ async function scanUSB() {
     )
   } catch (error) {
     setUsbStatus('USB error: ' + error.message)
+  }
+}
+async function connectUSB(device) {
+  try {
+    const config = device.connectionConfig?.usb
+
+    if (config?.deviceId == null) {
+      throw new Error('Select a USB device first')
+    }
+
+    setUsbStatus('Requesting USB permission...')
+
+    const permission = await UsbSerial.requestPermission({
+      deviceId: config.deviceId
+    })
+
+    if (!permission.granted) {
+      throw new Error('USB permission denied')
+    }
+
+    const result = await UsbSerial.connect({
+      deviceId: config.deviceId,
+      baudRate: config.baudRate || 115200
+    })
+
+    if (!result.connected) {
+      throw new Error('USB connection failed')
+    }
+
+    setUsbConnectedId(config.deviceId)
+
+    setDevices(prev =>
+      prev.map(d =>
+        d.id === device.id ? {...d, status: 'Connected'} : d
+      )
+    )
+
+    setUsbStatus('USB serial connected')
+  } catch (error) {
+    setUsbStatus('USB error: ' + error.message)
+    alert('USB Error: ' + error.message)
   }
 }
 async function disconnectBluetooth(device) {
@@ -1236,7 +1303,44 @@ setWidgets(prev => prev.map(w =>
     ))}
   </>
 )}
+{connectionType === 'USB Serial' && (
+  <>
+    <button type="button" onClick={scanUSB}>
+      Scan USB Devices
+    </button>
 
+    <p>{usbStatus}</p>
+
+    <label>USB Serial Device</label>
+
+    {usbDevices.map(device => (
+      <div key={device.deviceId}>
+        <p>
+          {device.name || 'USB Serial Adapter'}
+          {' '} (VID: {device.vendorId}, PID: {device.productId})
+        </p>
+        <button
+          type="button"
+          onClick={() => setUsbConnectedId(device.deviceId)}
+        >
+          {usbConnectedId === device.deviceId ? 'Selected' : 'Select'}
+        </button>
+      </div>
+    ))}
+
+    <label>Baud Rate</label>
+    <select
+      value={usbBaudRate}
+      onChange={e => setUsbBaudRate(Number(e.target.value))}
+    >
+      <option value={9600}>9600</option>
+      <option value={19200}>19200</option>
+      <option value={38400}>38400</option>
+      <option value={57600}>57600</option>
+      <option value={115200}>115200</option>
+    </select>
+  </>
+)}
     <button onClick={addDevice}>Add Device</button>
     <button onClick={() => setShowConnection(false)}>Cancel</button>
   </section>
@@ -1273,6 +1377,14 @@ setWidgets(prev => prev.map(w =>
       Disconnect BLE
     </button>
   </>
+)}
+{device.connection === 'USB Serial' && (
+  <button
+    onClick={() => connectUSB(device)}
+    disabled={device.status === 'Connected'}
+  >
+    {device.status === 'Connected' ? 'USB Connected' : 'Connect USB'}
+  </button>
 )}
     <p>Device ID: {device.deviceId}</p>
     <button onClick={() => navigator.clipboard.writeText(device.deviceId)}>
