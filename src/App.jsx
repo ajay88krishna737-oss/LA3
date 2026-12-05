@@ -1,14 +1,41 @@
  
 import { useState, useRef, useEffect } from 'react'
+import { registerPlugin } from '@capacitor/core'
 import { BleClient } from '@capacitor-community/bluetooth-le'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { connect } from 'mqtt'
 import './App.css'
+const UsbSerial = registerPlugin('UsbSerial')
 const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
   'Gauge', 'Chart', 'LED Indicator',
   'Joystick', 'RGB Light', 'Value Display',
-  'Button', 'Temperature', 'Alert Buzzer','Drawing Pad','Voice Control','Camera View'
+  'Button', 'Temperature', 'Alert Buzzer',
+  'Drawing Pad', 'Voice Control', 'Camera View',
+  'Servo Motor', 'DC Motor', 'Motor Driver',
+  'Relay Control', 'Sensor Input'
+]
+const hardwareCategories = [
+  'Sensors',
+  'Motors & Drivers',
+  'Cameras',
+  'Relays & Switches',
+  'Displays',
+  'Communication Modules',
+  'GPS & Navigation',
+  'Custom Hardware'
+]
+
+const hardwareProtocols = [
+  'GPIO Digital',
+  'GPIO Analog',
+  'I2C',
+  'SPI',
+  'UART',
+  'PWM',
+  'Wi-Fi',
+  'Bluetooth',
+  'MQTT'
 ]
 
 export default function App() {
@@ -53,6 +80,8 @@ const [projectName, setProjectName] = useState('')
 const [showCreateProject, setShowCreateProject] = useState(false)
   const [editingWidget, setEditingWidget] = useState(null)
   const [widgetValues, setWidgetValues] = useState({})
+const [pinValues, setPinValues] = useState({})
+const [chartHistory, setChartHistory] = useState({})
   const [voiceText, setVoiceText] = useState('Tap to speak')
   const [voiceCommand, setVoiceCommand] = useState('')
   const [drawings, setDrawings] = useState({})
@@ -61,6 +90,24 @@ const [showCreateProject, setShowCreateProject] = useState(false)
   const [resizing, setResizing] = useState(null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [showConnection, setShowConnection] = useState(false)
+const [showHardwareLibrary, setShowHardwareLibrary] = useState(false)
+const [hardwareItems, setHardwareItems] = useState(() => {
+  try {
+    return JSON.parse(localStorage.getItem('la3Hardware') || '[]')
+  } catch {
+    return []
+  }
+})
+useEffect(() => {
+  localStorage.setItem('la3Hardware', JSON.stringify(hardwareItems))
+}, [hardwareItems])
+const [hardwareName, setHardwareName] = useState('')
+const [hardwareCategory, setHardwareCategory] = useState('Sensors')
+const [hardwareProtocol, setHardwareProtocol] = useState('GPIO Analog')
+const [hardwarePin, setHardwarePin] = useState('34')
+const [hardwareDirection, setHardwareDirection] = useState('Input')
+const [hardwareUnit, setHardwareUnit] = useState('')
+const [hardwareVirtualPin, setHardwareVirtualPin] = useState('V0')
   const [devices, setDevices] = useState([])
   const [deviceName, setDeviceName] = useState('')
   const [selectedBoard, setSelectedBoard] = useState('ESP32')
@@ -69,15 +116,248 @@ const [showCreateProject, setShowCreateProject] = useState(false)
   const [wifiMode, setWifiMode] = useState('router')
   const [wifiPassword, setWifiPassword] = useState('')
   const [mqttServer, setMqttServer] = useState('')
+const [mqttTopic, setMqttTopic] = useState('la3/device/commands')
   const [mqttPort, setMqttPort] = useState('8884')
   const [mqttUsername, setMqttUsername] = useState('')
   const [mqttPassword, setMqttPassword] = useState('')
   const [mqttTLS, setMqttTLS] = useState(true)
   const [mqttStatus, setMqttStatus] = useState('Disconnected')
   const mqttClient = useRef(null)
-  const [bluetoothName, setBluetoothName] = useState('')
-  const [bluetoothDevices, setBluetoothDevices] = useState([])
-  const [bluetoothStatus, setBluetoothStatus] = useState('Not scanning')
+const [bluetoothName, setBluetoothName] = useState('')
+
+const [bluetoothDeviceId, setBluetoothDeviceId] = useState('')
+const [bluetoothServiceUUID, setBluetoothServiceUUID] = useState('')
+const [bluetoothCharacteristicUUID, setBluetoothCharacteristicUUID] = useState('')
+const [bluetoothDevices, setBluetoothDevices] = useState([])
+const [bluetoothStatus, setBluetoothStatus] = useState('Not scanning')
+const [bluetoothConnectedIds, setBluetoothConnectedIds] = useState([])
+const [usbDevices, setUsbDevices] = useState([])
+const [usbStatus, setUsbStatus] = useState('Not connected')
+const [usbConnectedId, setUsbConnectedId] = useState(null)
+const [esp32IP, setEsp32IP] = useState('10.22.152.251')
+const [deviceIP, setDeviceIP] = useState('')
+const [mq135Value, setMq135Value] = useState(null)
+async function readESP32(device, silent = false) {
+  try {
+    const response = await fetch(`http://${esp32IP}/api/telemetry`, {
+      method: 'GET',
+      headers: {
+        'X-LA3-Device-ID': device.deviceId,
+        'X-LA3-Device-Secret': device.deviceSecret
+      }
+    })
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Connection failed')
+    }
+
+    setMq135Value(data.raw)
+const sensorData = data.sensors || {
+  mq135: data.raw
+}
+const pinMap = {}
+
+hardwareItems.forEach(item => {
+  if (item.sensorType) {
+    pinMap[item.sensorType.toLowerCase()] = item.virtualPin || 'V0'
+  }
+
+  if (item.name) {
+    pinMap[item.name.toLowerCase()] = item.virtualPin || 'V0'
+  }
+})
+
+const updatedValues = {}
+
+Object.entries(sensorData).forEach(([sensor, value]) => {
+  const pin = pinMap[sensor.toLowerCase()]
+
+  if (pin && value !== undefined && value !== null) {
+    updatedValues[pin] = value
+  }
+})
+
+setPinValues(prev => ({
+  ...prev,
+  ...updatedValues
+}))
+
+setChartHistory(prev => {
+  const next = {...prev}
+
+  Object.entries(updatedValues).forEach(([pin, value]) => {
+    const numericValue = Number(value)
+
+    if (!Number.isFinite(numericValue)) return
+
+    const history = next[pin] || []
+
+    next[pin] = [
+      ...history,
+      {time: Date.now(), value: numericValue}
+    ].slice(-30)
+  })
+
+  return next
+})
+  } catch (error) {
+    console.log('ESP32 Error:', error.message)
+if (!silent) alert('ESP32 Error: ' + error.message)
+  }
+}
+async function sendGPIOCommand(widget, value) {
+  const hardware = hardwareItems.find(
+    item => item.id === widget.hardwareId
+  )
+
+  if (!hardware) {
+    alert('Connect hardware in Widget Settings')
+    return
+  }
+
+  if (hardware.direction !== 'Output') {
+    alert('Set hardware direction to Output')
+    return
+  }
+
+  const gpio = String(hardware.pin || '').trim()
+
+  if (!gpio) {
+    alert('Enter a valid hardware pin')
+    return
+  }
+
+  const device = devices.find(
+    device => device.deviceId === widget.deviceId
+  )
+
+  if (!device) {
+    alert('Select a connected device in Widget Settings')
+    return
+  }
+try {
+  if (device.connection === 'Bluetooth') {
+    const config = device.connectionConfig?.bluetooth || {}
+
+    const bleDeviceId = config.deviceId
+    const serviceUUID = config.serviceUUID
+    const characteristicUUID = config.characteristicUUID
+
+    if (!bleDeviceId) {
+      throw new Error('Select a Bluetooth device')
+    }
+
+    if (!serviceUUID || !characteristicUUID) {
+      throw new Error('Enter BLE Service UUID and Characteristic UUID')
+    }
+
+if (!bluetoothConnectedIds.includes(bleDeviceId)) {
+  throw new Error('Connect BLE first using the device card')
+}
+    const command = {
+      deviceId: device.deviceId,
+      board: device.board,
+      pin: gpio,
+      value: value ? 1 : 0,
+      virtualPin: widget.pin || hardware.virtualPin || 'V0'
+    }
+
+    await BleClient.write(
+      bleDeviceId,
+      serviceUUID,
+      characteristicUUID,
+      JSON.stringify(command)
+    )
+
+    return
+  }
+
+  if (device.connection === 'MQTT') {
+  const client = mqttClient.current
+
+  if (!client || !client.connected) {
+    throw new Error('Connect to MQTT broker first')
+  }
+
+  const topic = String(
+    device.connectionConfig?.mqtt?.topic || mqttTopic
+  ).trim()
+
+  if (!topic) {
+    throw new Error('Enter an MQTT command topic')
+  }
+
+  const command = {
+    deviceId: device.deviceId,
+    board: device.board,
+    pin: gpio,
+    value: value ? 1 : 0,
+    virtualPin: widget.pin || hardware.virtualPin || 'V0'
+  }
+
+  client.publish(
+    topic,
+    JSON.stringify(command),
+    { qos: 1 },
+    error => {
+      if (error) {
+        alert('MQTT Error: ' + error.message)
+      }
+    }
+  )
+
+  return
+}
+const targetIP =
+  device.connection === 'Wi-Fi'
+    ? device.connectionConfig?.wifi?.ip
+    : device.connection === 'Ethernet'
+      ? device.connectionConfig?.ethernet?.ip
+      : ''
+
+if (!targetIP) {
+  throw new Error('Enter the device IP address in connection settings')
+}
+
+const response = await fetch(`http://${targetIP}/api/control`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-LA3-Device-ID': device.deviceId,
+        'X-LA3-Device-Secret': device.deviceSecret
+      },
+      body: JSON.stringify({
+        pin: gpio,
+        value: value ? 1 : 0,
+        virtualPin: widget.pin || hardware.virtualPin || 'V0'
+      })
+    })
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'GPIO command failed')
+    }
+  } catch (error) {
+    alert('GPIO Error: ' + error.message)
+  }
+}
+useEffect(() => {
+  const esp32Device = devices.find(device =>
+    String(device.board).toUpperCase().includes('ESP32') &&
+    device.connection === 'Wi-Fi'
+  )
+
+  if (!esp32Device) return
+
+  const timer = setInterval(() => {
+    readESP32(esp32Device, true)
+  }, 1000)
+
+  return () => clearInterval(timer)
+}, [devices, esp32IP, widgets, hardwareItems])
 useEffect(() => {
   if (!currentProjectId) return
 
@@ -130,6 +410,30 @@ function disconnectMQTT() {
   }
   setMqttStatus('Disconnected')
 }
+function addHardware() {
+  if (!hardwareName.trim()) {
+    alert('Enter hardware name')
+    return
+  }
+
+const newHardware = {
+  id: Date.now(),
+  name: hardwareName.trim(),
+  category: hardwareCategory,
+  sensorType: hardwareCategory === 'Sensors' ? hardwareName.trim() : '',
+  protocol: hardwareProtocol,
+  pin: hardwarePin.trim(),
+  direction: hardwareDirection,
+  unit: hardwareUnit.trim(),
+virtualPin: hardwareVirtualPin
+}
+  setHardwareItems(prev => [...prev, newHardware])
+
+  setHardwareName('')
+  setHardwarePin('34')
+setHardwareVirtualPin('V0')
+  setShowHardwareLibrary(false)
+}
 function addDevice() {
   if (!deviceName.trim()) {
     alert('Enter device name')
@@ -147,15 +451,41 @@ function addDevice() {
 
   setDevices(prev => [
     ...prev,
-    {
-      id: Date.now(),
-      deviceId,
-      deviceSecret,
-      name: deviceName,
-      board: selectedBoard,
-      connection: connectionType,
-      status: 'Not connected'
-    }
+      {
+        id: Date.now(),
+        deviceId,
+        deviceSecret,
+        name: deviceName,
+        board: selectedBoard,
+        connection: connectionType,
+        status: 'Not connected',
+
+        connectionConfig: {
+          wifi: {
+            ssid: wifiSSID,
+            mode: wifiMode,
+            password: wifiPassword,
+ip: connectionType === 'Wi-Fi' ? deviceIP.trim() : ''
+          },
+ethernet: {
+  ip: connectionType === 'Ethernet' ? deviceIP.trim() : ''
+},
+          mqtt: {
+            server: mqttServer,
+            port: mqttPort,
+        username: mqttUsername,
+password: mqttPassword,
+tls: mqttTLS,
+topic: mqttTopic 
+          },
+bluetooth: {
+  name: bluetoothName,
+  deviceId: bluetoothDeviceId,
+  serviceUUID: bluetoothServiceUUID.trim(),
+  characteristicUUID: bluetoothCharacteristicUUID.trim()
+}
+        }
+      }
   ])
 
   setDeviceName('')
@@ -184,7 +514,69 @@ async function scanBluetooth() {
     setBluetoothStatus('Bluetooth error: ' + error.message)
   }
 }
+async function connectBluetooth(device) {
 
+  try {
+const bleId = device.connectionConfig?.bluetooth?.deviceId
+    if (!bleId) {
+      throw new Error('Bluetooth device ID missing')
+    }
+
+    await BleClient.initialize()
+    await BleClient.connect(bleId)
+
+    setBluetoothConnectedIds(prev =>
+      prev.includes(bleId) ? prev : [...prev, bleId]
+    )
+
+    setDevices(prev =>
+      prev.map(d =>
+        d.id === device.id ? {...d, status: 'Connected'} : d
+      )
+    )
+
+    setBluetoothStatus('Connected to ' + device.name)
+  } catch (error) {
+    setBluetoothStatus('Connection error: ' + error.message)
+    alert('Bluetooth Error: ' + error.message)
+  }
+}
+async function scanUSB() {
+  try {
+    const devices = await UsbSerial.listDevices()
+    setUsbDevices(devices)
+    setUsbStatus(
+      devices.length
+        ? `${devices.length} USB serial device(s) found`
+        : 'No USB serial devices found'
+    )
+  } catch (error) {
+    setUsbStatus('USB error: ' + error.message)
+  }
+}
+async function disconnectBluetooth(device) {
+  try {
+    const bleId = device.connectionConfig?.bluetooth?.deviceId
+
+    if (bleId) {
+      await BleClient.disconnect(bleId)
+    }
+
+    setBluetoothConnectedIds(prev =>
+      prev.filter(id => id !== bleId)
+    )
+
+    setDevices(prev =>
+      prev.map(d =>
+        d.id === device.id ? {...d, status: 'Not connected'} : d
+      )
+    )
+
+    setBluetoothStatus('Disconnected')
+  } catch (error) {
+    alert('Bluetooth Disconnect Error: ' + error.message)
+  }
+}
 async function startVoiceControl() {
   try {
     const permission = await SpeechRecognition.requestPermissions()
@@ -465,7 +857,109 @@ if (currentPage === 'templates') {
       <button onClick={() => setShowConnection(!showConnection)}>
         ⚡ Connect Device
       </button>
-    )}
+)}
+{currentPage === 'workspace' && (
+  <button onClick={() => setShowHardwareLibrary(!showHardwareLibrary)}>
+    🔧 Hardware Library
+  </button>
+)}
+{currentPage === 'workspace' && showHardwareLibrary && (
+  <section className="widget-library">
+    <div className="library-heading">
+      <h3>🔧 Add Custom Hardware</h3>
+      <button onClick={() => setShowHardwareLibrary(false)}>✕</button>
+    </div>
+
+    <label>Hardware Name</label>
+    <input
+      value={hardwareName}
+      onChange={e => setHardwareName(e.target.value)}
+      placeholder="Example: MQ135, L298N, ESP32-CAM"
+    />
+
+    <label>Category</label>
+    <select
+      value={hardwareCategory}
+      onChange={e => setHardwareCategory(e.target.value)}
+    >
+      {hardwareCategories.map(item => (
+        <option key={item} value={item}>{item}</option>
+      ))}
+    </select>
+
+    <label>Communication Protocol</label>
+    <select
+      value={hardwareProtocol}
+      onChange={e => setHardwareProtocol(e.target.value)}
+    >
+      {hardwareProtocols.map(item => (
+        <option key={item} value={item}>{item}</option>
+      ))}
+    </select>
+
+    <label>GPIO Pin / Address</label>
+    <input
+      value={hardwarePin}
+      onChange={e => setHardwarePin(e.target.value)}
+      placeholder="Example: GPIO34 or 0x76"
+    />
+
+    <label>Direction</label>
+    <select
+      value={hardwareDirection}
+      onChange={e => setHardwareDirection(e.target.value)}
+    >
+      <option>Input</option>
+      <option>Output</option>
+      <option>Input/Output</option>
+    </select>
+
+    <label>Unit (optional)</label>
+    <input
+      value={hardwareUnit}
+      onChange={e => setHardwareUnit(e.target.value)}
+      placeholder="Example: °C, %, ppm"
+    />
+<label>Virtual Pin</label>
+<select
+  value={hardwareVirtualPin}
+  onChange={e => setHardwareVirtualPin(e.target.value)}
+>
+  {Array.from({ length: 100 }, (_, i) => (
+    <option key={i} value={`V${i}`}>V{i}</option>
+  ))}
+</select>
+<button onClick={addHardware}>+ Save Hardware</button>
+
+<div className="hardware-list">
+  <h3>My Custom Hardware</h3>
+
+  {hardwareItems.length === 0 ? (
+    <p>No hardware added yet.</p>
+  ) : (
+    hardwareItems.map(item => (
+      <div className="hardware-item" key={item.id}>
+        <strong>{item.name}</strong>
+        <p>Category: {item.category}</p>
+        <p>Protocol: {item.protocol}</p>
+<p>Virtual Pin: {item.virtualPin || 'V0'}</p>
+        <p>Pin / Address: {item.pin}</p>
+        <p>Direction: {item.direction}</p>
+        {item.unit && <p>Unit: {item.unit}</p>}
+
+        <button onClick={() =>
+          setHardwareItems(prev =>
+            prev.filter(hardware => hardware.id !== item.id)
+          )
+        }>
+          🗑 Delete
+        </button>
+      </div>
+    ))
+  )}
+</div>
+</section>
+)}
       <button onClick={() => {
         setShowConnection(false)
         setCurrentPage('templates')
@@ -512,8 +1006,51 @@ if (currentPage === 'templates') {
       <option key={pin} value={pin}>{pin}</option>
     ))}
 </select>
+<label>Connected Hardware</label>
+<select
+  value={widgets.find(w => w.id === editingWidget)?.hardwareId || ''}
+  onChange={e => {
+const selectedHardware = hardwareItems.find(
+  item => item.id === Number(e.target.value)
+)
 
+const hardwareId = selectedHardware?.id || null
+const pin = selectedHardware?.virtualPin || 'V0'
 
+setWidgets(prev => prev.map(w =>
+  w.id === editingWidget
+    ? {...w, hardwareId, pin}
+    : w
+))
+  }}
+>
+  <option value="">No Hardware Selected</option>
+  {hardwareItems.map(item => (
+    <option key={item.id} value={item.id}>
+{item.name} — GPIO {item.pin} — {item.virtualPin || 'V0'}
+    </option>
+  ))}
+</select>
+<label>Connected Device</label>
+<select
+  value={widgets.find(w => w.id === editingWidget)?.deviceId || ''}
+  onChange={e => {
+    const deviceId = e.target.value || null
+
+    setWidgets(prev => prev.map(w =>
+      w.id === editingWidget
+        ? {...w, deviceId}
+        : w
+    ))
+  }}
+>
+  <option value="">No Device Selected</option>
+  {devices.map(device => (
+    <option key={device.id} value={device.deviceId}>
+      {device.name} — {device.board} — {device.connection}
+    </option>
+  ))}
+</select>
     <label>Minimum Value</label>
     <input
       type="number"
@@ -591,6 +1128,11 @@ if (currentPage === 'templates') {
       <option value="hotspot">ESP32 Hotspot</option>
     </select>
 
+<input
+  placeholder="Device IP Address (e.g. 192.168.1.50)"
+  value={deviceIP}
+  onChange={e => setDeviceIP(e.target.value)}
+/>
     <input
       placeholder="Wi-Fi Name (SSID)"
       value={wifiSSID}
@@ -613,7 +1155,11 @@ if (currentPage === 'templates') {
       value={mqttServer}
       onChange={e => setMqttServer(e.target.value)}
     />
-
+<input
+  placeholder="MQTT Command Topic"
+  value={mqttTopic}
+  onChange={e => setMqttTopic(e.target.value)}
+/>
     <input
       placeholder="MQTT Port (8883 for TLS)"
       type="number"
@@ -660,11 +1206,28 @@ if (currentPage === 'templates') {
     </button>
 
     <p>{bluetoothStatus}</p>
+<input
+  placeholder="BLE Service UUID"
+  value={bluetoothServiceUUID}
+  onChange={e => setBluetoothServiceUUID(e.target.value)}
+/>
 
+<input
+  placeholder="BLE Characteristic UUID"
+  value={bluetoothCharacteristicUUID}
+  onChange={e => setBluetoothCharacteristicUUID(e.target.value)}
+/>
+
+<p>
+  Selected: {bluetoothName || 'No device selected'}
+</p>
     {bluetoothDevices.map(device => (
       <div key={device.deviceId}>
         {device.name || 'Unknown Device'}
-        <button onClick={() => setBluetoothName(device.name || '')}>
+<button onClick={() => {
+  setBluetoothName(device.name || '')
+  setBluetoothDeviceId(device.deviceId)
+}}>
           Select
         </button>
       </div>
@@ -688,7 +1251,27 @@ if (currentPage === 'templates') {
     <p>Board: {device.board}</p>
     <p>Connection: {device.connection}</p>
     <p>Status: {device.status}</p>
+{device.connection === 'Bluetooth' && (
+  <>
+    <button
+      onClick={() => connectBluetooth(device)}
+      disabled={bluetoothConnectedIds.includes(
+        device.connectionConfig?.bluetooth?.deviceId
+      )}
+    >
+      Connect BLE
+    </button>
 
+    <button
+      onClick={() => disconnectBluetooth(device)}
+      disabled={!bluetoothConnectedIds.includes(
+        device.connectionConfig?.bluetooth?.deviceId
+      )}
+    >
+      Disconnect BLE
+    </button>
+  </>
+)}
     <p>Device ID: {device.deviceId}</p>
     <button onClick={() => navigator.clipboard.writeText(device.deviceId)}>
       Copy Device ID
@@ -704,6 +1287,14 @@ if (currentPage === 'templates') {
     )}>
       Copy ESP32 Code
     </button>
+<button onClick={() => readESP32(device)}>
+  Read MQ135
+</button>
+
+<p>
+  MQ135 Value: {mq135Value ?? 'Not read yet'}
+</p>
+
 
     <button onClick={() =>
       setDevices(prev => prev.filter(d => d.id !== device.id))
@@ -791,20 +1382,26 @@ style={{
       ⚙️
     </button>
   )}
-</div>         
-            {widget.type === 'Switch' && (
+</div>       
+  
+{widget.type === 'Switch' && (
   <button
     className={`original-switch ${widgetValues[widget.id] ? 'active' : ''}`}
     onPointerDown={e => e.stopPropagation()}
-    onClick={() => setWidgetValues(prev => ({
-      ...prev,
-      [widget.id]: !prev[widget.id]
-    }))}
+    onClick={() => {
+      const nextValue = !widgetValues[widget.id]
+
+      setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: nextValue
+      }))
+
+      sendGPIOCommand(widget, nextValue)
+    }}
   >
-|    {widgetValues[widget.id] ? 'ON' : 'OFF'}
+    {widgetValues[widget.id] ? 'ON' : 'OFF'}
   </button>
 )}
-
 {widget.type === 'Horizontal Slider' && (
   <input
     className="horizontal-slider"
@@ -820,34 +1417,76 @@ style={{
     onTouchStart={e => e.stopPropagation()}
   />
 )}
+{widget.type === 'LED Indicator' && (
+  <div style={{
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '8px'
+  }}>
+    <span style={{
+      color: Number(pinValues[widget.pin] ?? 0) > 0
+        ? '#caff32'
+        : '#666',
+      fontSize: '38px',
+      textShadow: Number(pinValues[widget.pin] ?? 0) > 0
+        ? '0 0 15px #caff32'
+        : 'none'
+    }}>●</span>
+    <span>{Number(pinValues[widget.pin] ?? 0) > 0 ? 'ON' : 'OFF'}</span>
+    <small>{widget.pin}</small>
+  </div>
+)}
            
-            {widget.type === 'LED Indicator' && (
-              <span style={{color: '#caff32'}}>● LED</span>
-            )}
-
 {widget.type === 'Button' && (
   <button
     className="original-button"
     onPointerDown={e => {
       e.stopPropagation()
       setWidgetValues(prev => ({ ...prev, [widget.id]: true }))
+      sendGPIOCommand(widget, true)
     }}
-    onPointerUp={() => setWidgetValues(prev => ({
-      ...prev, [widget.id]: false
-    }))}
-    onPointerCancel={() => setWidgetValues(prev => ({
-      ...prev, [widget.id]: false
-    }))}
-    onPointerLeave={() => setWidgetValues(prev => ({
-      ...prev, [widget.id]: false
-    }))}
+    onPointerUp={() => {
+      setWidgetValues(prev => ({ ...prev, [widget.id]: false }))
+      sendGPIOCommand(widget, false)
+    }}
+    onPointerCancel={() => {
+      setWidgetValues(prev => ({ ...prev, [widget.id]: false }))
+      sendGPIOCommand(widget, false)
+    }}
+    onPointerLeave={() => {
+      setWidgetValues(prev => ({ ...prev, [widget.id]: false }))
+      sendGPIOCommand(widget, false)
+    }}
   >
     {widgetValues[widget.id] ? 'PRESSED' : 'PRESS'}
   </button>
 )}
-            {widget.type === 'Value Display' && <h2>--</h2>}
-            {widget.type === 'Temperature' && <h2>-- °C</h2>}
-            {widget.type === 'Gauge' && <h2>0%</h2>}
+{widget.type === 'Value Display' && (
+  <div>
+<h2>{pinValues[widget.pin] ?? widgetValues[widget.id] ?? '--'}</h2>
+    <p>{widget.pin}</p>
+  </div>
+)}
+{widget.type === 'Temperature' && (
+  <div>
+    <h2>
+      {pinValues[widget.pin] ?? '--'} {widget.unit || '°C'}
+    </h2>
+    <p>{widget.pin}</p>
+  </div>
+)}
+
+{widget.type === 'Gauge' && (
+  <div>
+    <h2>{pinValues[widget.pin] ?? '--'}</h2>
+    <p>{widget.pin}</p>
+    <progress
+      value={Number(pinValues[widget.pin] ?? 0)}
+      max={Number(widget.max ?? 100)}
+    />
+  </div>
+)}
 {widget.type === 'Voice Control' && (
   <div style={{
     display: 'flex',
@@ -948,21 +1587,45 @@ style={{
     </button>
   </div>
 )}
-  {widget.type === 'Chart' && (
-  <svg viewBox="0 0 200 100" width="100%" height="90">
-    <polyline
-      points="0,75 30,55 60,65 90,25 120,45 150,15 180,35 200,10"
-      fill="none"
-      stroke="#caff32"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeDasharray="300"
-      className="chart-line"
-    />
-  </svg>
-)}         
+{widget.type === 'Chart' && (
+  <div>
+    <svg viewBox="0 0 200 100" width="100%" height="90">
+      {(() => {
+        const history = chartHistory[widget.pin] || []
+        const values = history.map(item => item.value)
+        const min = Math.min(...values, 0)
+        const max = Math.max(...values, 100)
+        const range = max - min || 1
 
+        const points = values.map((value, index) => {
+          const x = values.length > 1
+            ? index * 200 / (values.length - 1)
+            : 200
+
+          const y = 90 - ((value - min) / range) * 80
+
+          return `${x},${y}`
+        }).join(' ')
+
+        return (
+          <polyline
+            points={points}
+            fill="none"
+            stroke="#caff32"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )
+      })()}
+    </svg>
+
+    <div style={{textAlign: 'center'}}>
+      <strong>{pinValues[widget.pin] ?? '--'}</strong>
+      <small> {widget.pin}</small>
+    </div>
+  </div>
+)}
 {widget.type === 'Joystick' && (
   <div
     className="joystick-base"
@@ -1003,6 +1666,152 @@ style={{
     />
   </div>
 )}           
+{widget.type === 'Servo Motor' && (
+  <div onPointerDown={e => e.stopPropagation()}>
+    <h3>{widgetValues[widget.id] ?? 90}°</h3>
+    <input
+      type="range"
+      min={widget.min ?? 0}
+      max={widget.max ?? 180}
+      value={widgetValues[widget.id] ?? 90}
+      onPointerDown={e => e.stopPropagation()}
+      onChange={e => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: Number(e.target.value)
+      }))}
+    />
+  </div>
+)}
+{widget.type === 'DC Motor' && (
+  <div onPointerDown={e => e.stopPropagation()}>
+    <h3>Speed: {widgetValues[widget.id]?.speed ?? 0}%</h3>
+
+    <input
+      type="range"
+      min="0"
+      max="100"
+      value={widgetValues[widget.id]?.speed ?? 0}
+      onChange={e => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {
+          ...prev[widget.id],
+          speed: Number(e.target.value)
+        }
+      }))}
+    />
+
+    <div>
+      <button onClick={() => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {...prev[widget.id], direction: 'Forward'}
+      }))}>Forward</button>
+
+      <button onClick={() => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {...prev[widget.id], direction: 'Reverse'}
+      }))}>Reverse</button>
+
+      <button onClick={() => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {speed: 0, direction: 'Stop'}
+      }))}>Stop</button>
+    </div>
+
+    <p>{widgetValues[widget.id]?.direction || 'Stopped'}</p>
+  </div>
+)}
+{widget.type === 'Motor Driver' && (
+  <div onPointerDown={e => e.stopPropagation()}>
+    <label>Driver Type</label>
+    <select
+      value={widgetValues[widget.id]?.driver || 'L298N'}
+      onChange={e => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {
+          ...prev[widget.id],
+          driver: e.target.value
+        }
+      }))}
+    >
+      <option value="L298N">L298N</option>
+      <option value="L293D">L293D</option>
+      <option value="TB6612FNG">TB6612FNG</option>
+      <option value="BTS7960">BTS7960</option>
+      <option value="Custom">Custom Driver</option>
+    </select>
+
+    <p>Motor A: {widgetValues[widget.id]?.motorA || 'Stop'}</p>
+    <button onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: {...prev[widget.id], motorA: 'Forward'}
+    }))}>A Forward</button>
+    <button onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: {...prev[widget.id], motorA: 'Reverse'}
+    }))}>A Reverse</button>
+    <button onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: {...prev[widget.id], motorA: 'Stop'}
+    }))}>A Stop</button>
+
+    <p>Motor B: {widgetValues[widget.id]?.motorB || 'Stop'}</p>
+    <button onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: {...prev[widget.id], motorB: 'Forward'}
+    }))}>B Forward</button>
+    <button onClick={() => setWidgetValues(prev => ({
+...prev,
+      [widget.id]: {...prev[widget.id], motorB: 'Reverse'}
+    }))}>B Reverse</button>
+    <button onClick={() => setWidgetValues(prev => ({
+      ...prev,
+      [widget.id]: {...prev[widget.id], motorB: 'Stop'}
+    }))}>B Stop</button>
+  </div>
+)}
+{widget.type === 'Relay Control' && (
+  <div onPointerDown={e => e.stopPropagation()}>
+    <h3>
+      Relay: {widgetValues[widget.id] ? 'ON' : 'OFF'}
+    </h3>
+
+    <button
+      onClick={() => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: !prev[widget.id]
+      }))}
+    >
+      {widgetValues[widget.id] ? 'Turn OFF' : 'Turn ON'}
+    </button>
+  </div>
+)}
+{widget.type === 'Sensor Input' && (
+  <div onPointerDown={e => e.stopPropagation()}>
+    <h3>{widgetValues[widget.id]?.value ?? '--'}</h3>
+
+    <select
+      value={widgetValues[widget.id]?.sensor || 'MQ135'}
+      onChange={e => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {
+          ...prev[widget.id],
+          sensor: e.target.value
+        }
+      }))}
+    >
+      <option>MQ135</option>
+      <option>DHT11</option>
+      <option>DHT22</option>
+      <option>LDR</option>
+      <option>Ultrasonic</option>
+      <option>Soil Moisture</option>
+      <option>Flame Sensor</option>
+      <option>Custom Sensor</option>
+    </select>
+
+    <p>Waiting for hardware data...</p>
+  </div>
+)}
             {widget.type === 'RGB Light' && <input type="color" />}
 {widget.type === 'Vertical Slider' && (
   <input
