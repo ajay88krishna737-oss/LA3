@@ -543,7 +543,9 @@ const bleId = device.connectionConfig?.bluetooth?.deviceId
 }
 async function scanUSB() {
   try {
-    const devices = await UsbSerial.listDevices()
+    const response = await UsbSerial.listDevices()
+    const devices = response.devices || []
+
     setUsbDevices(devices)
     setUsbStatus(
       devices.length

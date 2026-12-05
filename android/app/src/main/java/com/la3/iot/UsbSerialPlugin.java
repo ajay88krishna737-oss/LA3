@@ -57,8 +57,9 @@ public class UsbSerialPlugin extends Plugin {
 
             result.put(item);
         }
-
-        call.resolve(result);
+JSObject response = new JSObject();
+response.put("devices", result);
+call.resolve(response);
     }
 
     @PluginMethod
