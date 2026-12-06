@@ -829,3 +829,231 @@ button {
   border-radius: 8px;
   cursor: pointer;
 }
+/* LA3 Light Mode */
+body[data-theme="light"] {
+  background: #f1f5f9;
+  color: #172033;
+}
+
+body[data-theme="light"] .app {
+  background: #f1f5f9;
+  color: #172033;
+}
+
+body[data-theme="light"] .topbar,
+body[data-theme="light"] .templates-page {
+  color: #172033;
+}
+
+body[data-theme="light"] .widget-library,
+body[data-theme="light"] .project-card {
+  background: #ffffff;
+  color: #172033;
+  border: 1px solid #dbe2ea;
+}
+
+body[data-theme="light"] p,
+body[data-theme="light"] label {
+  color: #475569;
+}
+
+body[data-theme="light"] input,
+body[data-theme="light"] select,
+body[data-theme="light"] textarea {
+  background: #ffffff;
+  color: #172033;
+  border: 1px solid #cbd5e1;
+}
+
+body[data-theme="light"] button {
+  color: #172033;
+}
+/* Settings page layout fix */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  min-height: 100vh;
+  padding: 18px;
+}
+
+.settings-page .widget-library {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  box-sizing: border-box;
+  box-shadow: none;
+}
+.apm-dashboard {
+  width: 100%;
+  color: #fff;
+  background: #101b2d;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 10px;
+  font-size: 11px;
+}
+.apm-dashboard h3 {
+  margin: 0 0 9px;
+  font-size: 13px;
+  text-align: center;
+  color: #caff32;
+}
+.apm-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.apm-status span {
+  flex: 1;
+  text-align: center;
+  padding: 5px 3px;
+  border-radius: 5px;
+  background: #263449;
+  color: #cbd5e1;
+  font-weight: bold;
+}
+.apm-hud {
+  display: grid;
+  grid-template-columns: 1fr 75px;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.apm-horizon {
+  position: relative;
+  height: 100px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid #64748b;
+  background: linear-gradient(to bottom, #2385bd 0 50%, #8a5a31 50% 100%);
+}
+.apm-sky {
+  position: absolute;
+  top: 8px;
+  width: 100%;
+  text-align: center;
+  font-weight: bold;
+}
+.apm-ground {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  border-top: 2px solid white;
+}
+.apm-horizon > span {
+  position: absolute;
+  top: 42%;
+  left: 47%;
+  font-size: 24px;
+  color: #fff;
+}
+.apm-compass {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #1e293b;
+  border-radius: 8px;
+}
+.apm-compass h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #caff32;
+}
+.apm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.apm-metric {
+  min-width: 0;
+  padding: 6px 3px;
+  text-align: center;
+  background: #1e293b;
+  border-radius: 6px;
+}
+.apm-metric small {
+  display: block;
+  min-height: 22px;
+  color: #94a3b8;
+  font-size: 8px;
+}
+.apm-metric strong {
+  display: block;
+  color: #fff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.apm-footer {
+  margin-top: 8px;
+  padding: 6px;
+  border-radius: 5px;
+  background: #263449;
+  color: #caff32;
+  text-align: center;
+  font-weight: bold;
+}
+.flight-config {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 10px;
+  background: #17263b;
+  border: 1px solid #3b506b;
+  border-radius: 9px;
+}
+
+.flight-config h3 {
+  color: #caff32;
+  font-size: 12px;
+  margin: 0 0 5px;
+  text-align: center;
+}
+
+.flight-config label {
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.flight-config select,
+.flight-config input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  background: #0b1728;
+  color: white;
+  font-size: 12px;
+  outline: none;
+}
+
+.flight-config select:focus,
+.flight-config input:focus {
+  border-color: #caff32;
+}
+.flight-settings-toggle {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 7px;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  background: #263449;
+  color: #caff32;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.apm-dashboard {
+  max-height: 360px;
+  overflow-y: auto;
+}

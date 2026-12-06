@@ -22,7 +22,10 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 
 import java.util.List;
-
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import android.util.Base64;
 @CapacitorPlugin(name = "UsbSerial")
 public class UsbSerialPlugin extends Plugin {
 
@@ -34,7 +37,8 @@ public class UsbSerialPlugin extends Plugin {
     private UsbDeviceConnection usbConnection;
     private PluginCall permissionCall;
     private BroadcastReceiver permissionReceiver;
-
+private ExecutorService readExecutor;
+private final AtomicBoolean reading = new AtomicBoolean(false);
     @PluginMethod
     public void listDevices(PluginCall call) {
         usbManager = (UsbManager)
@@ -229,4 +233,63 @@ call.resolve(response);
             call.reject("USB write failed: " + error.getMessage());
         }
     }
+
+    @PluginMethod
+    public void startReading(PluginCall call) {
+        if (serialPort == null) {
+            call.reject("USB serial not connected");
+            return;
+        }
+
+        if (reading.get()) {
+            call.resolve();
+            return;
+        }
+
+        reading.set(true);
+        readExecutor = Executors.newSingleThreadExecutor();
+
+        call.resolve();
+
+        readExecutor.execute(() -> {
+            byte[] buffer = new byte[512];
+
+            while (reading.get()) {
+                try {
+                    int count = serialPort.read(buffer, 200);
+
+                    if (count > 0) {
+                        byte[] received = new byte[count];
+                        System.arraycopy(buffer, 0, received, 0, count);
+
+                        JSObject event = new JSObject();
+                        event.put(
+                            "data",
+                            Base64.encodeToString(received, Base64.NO_WRAP)
+                        );
+
+                        notifyListeners("data", event);
+                    }
+                } catch (Exception error) {
+                    JSObject event = new JSObject();
+                    event.put("error", error.getMessage());
+                    notifyListeners("usbError", event);
+                    reading.set(false);
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopReading(PluginCall call) {
+        reading.set(false);
+
+        if (readExecutor != null) {
+            readExecutor.shutdownNow();
+            readExecutor = null;
+        }
+
+        call.resolve();
+    }
+
 }

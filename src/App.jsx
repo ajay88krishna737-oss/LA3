@@ -13,7 +13,7 @@ const widgetTypes = [
   'Button', 'Temperature', 'Alert Buzzer',
   'Drawing Pad', 'Voice Control', 'Camera View',
   'Servo Motor', 'DC Motor', 'Motor Driver',
-  'Relay Control', 'Sensor Input'
+  'Relay Control', 'Sensor Input',"Universal Flight Dashboard"
 ]
 const hardwareCategories = [
   'Sensors',
@@ -110,7 +110,21 @@ const [cameraPhotos, setCameraPhotos] = useState(() => {
 
 const [showCameraGallery, setShowCameraGallery] = useState(false)
 const [currentPage, setCurrentPage] = useState('templates')
+const [theme, setTheme] = useState(
+  () => localStorage.getItem('la3Theme') || 'dark'
+)
 
+const [settingsReturnPage, setSettingsReturnPage] = useState('templates')
+
+function openSettings() {
+  setSettingsReturnPage(currentPage)
+  setCurrentPage('settings')
+}
+
+useEffect(() => {
+  document.body.dataset.theme = theme
+  localStorage.setItem('la3Theme', theme)
+}, [theme])
 const [projects, setProjects] = useState(() => {
   try {
     const saved = JSON.parse(localStorage.getItem('la3Projects') || 'null')
@@ -225,6 +239,7 @@ const [showCreateProject, setShowCreateProject] = useState(false)
   const [editingWidget, setEditingWidget] = useState(null)
   const [widgetValues, setWidgetValues] = useState({})
 const [pinValues, setPinValues] = useState({})
+const [devicePinValues, setDevicePinValues] = useState({})
 const [chartHistory, setChartHistory] = useState({})
   const [voiceText, setVoiceText] = useState('Tap to speak')
   const [voiceCommand, setVoiceCommand] = useState('')
@@ -282,9 +297,27 @@ const [usbBaudRate, setUsbBaudRate] = useState(115200)
 const [esp32IP, setEsp32IP] = useState('10.22.152.251')
 const [deviceIP, setDeviceIP] = useState('')
 const [mq135Value, setMq135Value] = useState(null)
+// Universal Flight Dashboard settings
+const [flightController, setFlightController] = useState('Custom Board')
+const [flightConnection, setFlightConnection] = useState('Wi-Fi')
+const [flightProtocol, setFlightProtocol] = useState('MAVLink')
+const [flightImuAxes, setFlightImuAxes] = useState('6-axis')
+const [flightBaudRate, setFlightBaudRate] = useState('115200')
+const [flightCustomBoard, setFlightCustomBoard] = useState('')
+const [showFlightConfig, setShowFlightConfig] = useState(false)
+const [flightUsbDevices, setFlightUsbDevices] = useState([])
+const [flightUsbSelectedId, setFlightUsbSelectedId] = useState(null)
+const [flightUsbStatus, setFlightUsbStatus] = useState('Not connected')
 async function readESP32(device, silent = false) {
   try {
-    const response = await fetch(`http://${esp32IP}/api/telemetry`, {
+    const targetIP =
+      device.connectionConfig?.wifi?.ip || esp32IP
+
+    if (!targetIP) {
+      throw new Error('Enter this device IP address')
+    }
+
+    const response = await fetch(`http://${targetIP}/api/telemetry`, {
       method: 'GET',
       headers: {
         'X-LA3-Device-ID': device.deviceId,
@@ -299,59 +332,73 @@ async function readESP32(device, silent = false) {
     }
 
     setMq135Value(data.raw)
-const sensorData = data.sensors || {
-  mq135: data.raw
-}
-const pinMap = {}
 
-hardwareItems.forEach(item => {
-  if (item.sensorType) {
-    pinMap[item.sensorType.toLowerCase()] = item.virtualPin || 'V0'
-  }
+    const sensorData = data.sensors || {
+      mq135: data.raw
+    }
 
-  if (item.name) {
-    pinMap[item.name.toLowerCase()] = item.virtualPin || 'V0'
-  }
-})
+    const pinMap = {}
 
-const updatedValues = {}
+    hardwareItems.forEach(item => {
+      if (item.sensorType) {
+        pinMap[item.sensorType.toLowerCase()] =
+          item.virtualPin || 'V0'
+      }
 
-Object.entries(sensorData).forEach(([sensor, value]) => {
-  const pin = pinMap[sensor.toLowerCase()]
+      if (item.name) {
+        pinMap[item.name.toLowerCase()] =
+          item.virtualPin || 'V0'
+      }
+    })
 
-  if (pin && value !== undefined && value !== null) {
-    updatedValues[pin] = value
-  }
-})
+    const updatedValues = {}
 
-setPinValues(prev => ({
-  ...prev,
-  ...updatedValues
-}))
+    Object.entries(sensorData).forEach(([sensor, value]) => {
+      const pin = pinMap[sensor.toLowerCase()]
 
-setChartHistory(prev => {
-  const next = {...prev}
+      if (pin && value !== undefined && value !== null) {
+        updatedValues[pin] = value
+      }
+    })
 
-  Object.entries(updatedValues).forEach(([pin, value]) => {
-    const numericValue = Number(value)
+    setDevicePinValues(prev => ({
+      ...prev,
+      [device.deviceId]: {
+        ...(prev[device.deviceId] || {}),
+        ...updatedValues
+      }
+    }))
 
-    if (!Number.isFinite(numericValue)) return
+    setChartHistory(prev => {
+      const next = { ...prev }
 
-    const history = next[pin] || []
+      Object.entries(updatedValues).forEach(([pin, value]) => {
+        const numericValue = Number(value)
 
-    next[pin] = [
-      ...history,
-      {time: Date.now(), value: numericValue}
-    ].slice(-30)
-  })
+        if (!Number.isFinite(numericValue)) return
 
-  return next
-})
+        const key = `${device.deviceId}:${pin}`
+        const history = next[key] || []
+
+        next[key] = [
+          ...history,
+          { time: Date.now(), value: numericValue }
+        ].slice(-30)
+      })
+
+      return next
+    })
+
   } catch (error) {
-    console.log('ESP32 Error:', error.message)
-if (!silent) alert('ESP32 Error: ' + error.message)
+    console.log('Device Error:', device.name, error.message)
+
+    if (!silent) {
+      alert(device.name + ' Error: ' + error.message)
+    }
   }
 }
+
+
 async function sendGPIOCommand(widget, value) {
   const hardware = hardwareItems.find(
     item => item.id === widget.hardwareId
@@ -510,20 +557,24 @@ const response = await fetch(`http://${targetIP}/api/control`, {
     alert('GPIO Error: ' + error.message)
   }
 }
+
 useEffect(() => {
-  const esp32Device = devices.find(device =>
-    String(device.board).toUpperCase().includes('ESP32') &&
-    device.connection === 'Wi-Fi'
+  const wifiDevices = devices.filter(device =>
+    device.connection === 'Wi-Fi' &&
+    device.connectionConfig?.wifi?.ip
   )
 
-  if (!esp32Device) return
+  if (wifiDevices.length === 0) return
 
   const timer = setInterval(() => {
-    readESP32(esp32Device, true)
+    wifiDevices.forEach(device => {
+      readESP32(device, true)
+    })
   }, 1000)
 
   return () => clearInterval(timer)
-}, [devices, esp32IP, widgets, hardwareItems])
+}, [devices, hardwareItems])
+
 useEffect(() => {
   if (!user || projectsOwnerId !== user.id || !currentProjectId) return
 
@@ -568,6 +619,33 @@ useEffect(() => {
   }, [projects, projectsOwnerId, user])
 
 function connectMQTT() {
+
+useEffect(() => {
+  let dataListener;
+  let errorListener;
+
+  async function setupUSBListeners() {
+    dataListener = await UsbSerial.addListener('data', event => {
+      if (event.data) {
+        const binary = atob(event.data);
+        console.log('APM USB received:', binary);
+      }
+    });
+
+    errorListener = await UsbSerial.addListener('usbError', event => {
+      console.error('APM USB error:', event.error);
+      setFlightUsbStatus('USB read error: ' + event.error);
+    });
+  }
+
+  setupUSBListeners();
+
+  return () => {
+    dataListener?.remove();
+    errorListener?.remove();
+  };
+}, []);
+
   if (!mqttServer.trim()) {
     setMqttStatus('Enter broker address')
     return
@@ -755,6 +833,61 @@ async function scanUSB() {
     setUsbStatus('USB error: ' + error.message)
   }
 }
+async function scanFlightUSB() {
+  try {
+    setFlightUsbStatus('Scanning USB devices...')
+    const response = await UsbSerial.listDevices()
+    const devices = response.devices || []
+
+    setFlightUsbDevices(devices)
+
+    if (devices.length > 0) {
+      setFlightUsbStatus(`${devices.length} USB device(s) found`)
+    } else {
+      setFlightUsbStatus('No USB serial devices found')
+    }
+  } catch (error) {
+    setFlightUsbStatus('USB scan error: ' + error.message)
+  }
+}
+
+async function connectFlightUSB() {
+  try {
+    if (flightUsbSelectedId == null) {
+      throw new Error('Scan and select your APM USB device first')
+    }
+
+    setFlightUsbStatus('Requesting USB permission...')
+
+    const permission = await UsbSerial.requestPermission({
+      deviceId: flightUsbSelectedId
+    })
+
+    if (!permission.granted) {
+      throw new Error('USB permission denied')
+    }
+
+    const result = await UsbSerial.connect({
+      deviceId: flightUsbSelectedId,
+      baudRate: Number(flightBaudRate) || 115200
+    })
+
+if (!result.connected) {
+  throw new Error('USB connection failed')
+}
+
+setFlightUsbStatus('Starting USB data reader...')
+
+await UsbSerial.startReading()
+
+setFlightUsbStatus('USB connected — waiting for APM data')
+
+  } catch (error) {
+    setFlightUsbStatus('USB error: ' + error.message)
+    alert('Flight USB Error: ' + error.message)
+  }
+}
+
 async function connectUSB(device) {
   try {
     const config = device.connectionConfig?.usb
@@ -1062,7 +1195,62 @@ if (!user) {
     </div>
   )
 }
+if (currentPage === 'settings') {
+  return (
+    <div className="app settings-page">
+      <header className="topbar">
+        <h2>⚙️ Settings</h2>
+        <button onClick={() => setCurrentPage(settingsReturnPage)}>
+          ← Back
+        </button>
+      </header>
 
+      <section className="widget-library">
+        <h3>Appearance</h3>
+        <p>Choose your preferred theme</p>
+
+        <button onClick={() => setTheme('dark')}>
+          🌙 Dark Mode {theme === 'dark' ? '✓' : ''}
+        </button>
+
+        <button onClick={() => setTheme('light')}>
+          ☀️ Light Mode {theme === 'light' ? '✓' : ''}
+        </button>
+      </section>
+
+      <section className="widget-library">
+        <h3>About LA3</h3>
+        <p>
+          I am studying and learning to make and upload this app.
+          If you have any suggestions, message me.
+        </p>
+      </section>
+
+      <section className="widget-library">
+        <h3>Instagram</h3>
+        <a
+          href="https://www.instagram.com/ajay__krishna/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          @ajay__krishna
+        </a>
+      </section>
+
+      <section className="widget-library">
+        <h3>Account</h3>
+        <button
+          onClick={async () => {
+            if (!window.confirm('Are you sure you want to logout?')) return
+            await signOut()
+          }}
+        >
+          🚪 Logout
+        </button>
+      </section>
+    </div>
+  )
+}
 if (currentPage === 'templates') {
   return (
     <div className="app">
@@ -1071,6 +1259,7 @@ if (currentPage === 'templates') {
           <img src="/la3-logo.png" alt="LA3 Logo" />
           <h2>LA3 <span>v2.0</span></h2>
         </div>
+      <button onClick={openSettings}>⚙️ Settings</button>
       </header>
 
       <main className="templates-page">
@@ -1157,6 +1346,8 @@ if (currentPage === 'templates') {
   <h2>LA3 <span>v2.0</span></h2>
 </div>
   <div>
+    <button onClick={openSettings}>⚙️ Settings</button>
+
     {currentPage === 'workspace' ? (
       <button onClick={() => setCurrentPage('control')}>
         💾 Save Workspace
@@ -1707,9 +1898,20 @@ onPointerUp={e => {
           </div>
         )}
 
-        {widgets.map(widget => (
-<div
-  className="widget-card"
+{widgets.map(widget => {
+  const currentPinValue =
+    devicePinValues[widget.deviceId]?.[widget.pin] ??
+    pinValues[widget.pin]
+
+  const currentChartHistory =
+    chartHistory[`${widget.deviceId}:${widget.pin}`] ||
+    chartHistory[widget.pin] ||
+    []
+
+  return (
+    <div
+      className="widget-card"
+
   key={widget.id}
 
 
@@ -1783,15 +1985,15 @@ style={{
     gap: '8px'
   }}>
     <span style={{
-      color: Number(pinValues[widget.pin] ?? 0) > 0
+      color: Number(currentPinValue ?? 0) > 0
         ? '#caff32'
         : '#666',
       fontSize: '38px',
-      textShadow: Number(pinValues[widget.pin] ?? 0) > 0
+      textShadow: Number(currentPinValue ?? 0) > 0
         ? '0 0 15px #caff32'
         : 'none'
     }}>●</span>
-    <span>{Number(pinValues[widget.pin] ?? 0) > 0 ? 'ON' : 'OFF'}</span>
+    <span>{Number(currentPinValue ?? 0) > 0 ? 'ON' : 'OFF'}</span>
     <small>{widget.pin}</small>
   </div>
 )}
@@ -1822,14 +2024,14 @@ style={{
 )}
 {widget.type === 'Value Display' && (
   <div>
-<h2>{pinValues[widget.pin] ?? widgetValues[widget.id] ?? '--'}</h2>
+<h2>{currentPinValue ?? widgetValues[widget.id] ?? '--'}</h2>
     <p>{widget.pin}</p>
   </div>
 )}
 {widget.type === 'Temperature' && (
   <div>
     <h2>
-      {pinValues[widget.pin] ?? '--'} {widget.unit || '°C'}
+      {currentPinValue ?? '--'} {widget.unit || '°C'}
     </h2>
     <p>{widget.pin}</p>
   </div>
@@ -1837,10 +2039,10 @@ style={{
 
 {widget.type === 'Gauge' && (
   <div>
-    <h2>{pinValues[widget.pin] ?? '--'}</h2>
+    <h2>{currentPinValue ?? '--'}</h2>
     <p>{widget.pin}</p>
     <progress
-      value={Number(pinValues[widget.pin] ?? 0)}
+      value={Number(currentPinValue ?? 0)}
       max={Number(widget.max ?? 100)}
     />
   </div>
@@ -1949,7 +2151,7 @@ style={{
   <div>
     <svg viewBox="0 0 200 100" width="100%" height="90">
       {(() => {
-        const history = chartHistory[widget.pin] || []
+        const history = currentChartHistory || []
         const values = history.map(item => item.value)
         const min = Math.min(...values, 0)
         const max = Math.max(...values, 100)
@@ -1979,7 +2181,7 @@ style={{
     </svg>
 
     <div style={{textAlign: 'center'}}>
-      <strong>{pinValues[widget.pin] ?? '--'}</strong>
+      <strong>{currentPinValue ?? '--'}</strong>
       <small> {widget.pin}</small>
     </div>
   </div>
@@ -2246,7 +2448,178 @@ style={{
 )}
   </div>
 )}
+{widget.type === "Universal Flight Dashboard" && (
+  <div className="apm-dashboard">
+<button
+  className="flight-settings-toggle"
+  onClick={e => {
+    e.stopPropagation()
+    setShowFlightConfig(v => !v)
+  }}
+>
+  {showFlightConfig ? '✕ Hide Settings' : '⚙ Controller Settings'}
+</button>
+{showFlightConfig && (
+  <div className="flight-config">
+      <h3>⚙ CONTROLLER CONFIGURATION</h3>
 
+      <label>Flight Controller / Board</label>
+      <select
+        value={flightController}
+        onChange={e => setFlightController(e.target.value)}
+      >
+        <option>Custom Board</option>
+        <option>APM / ArduPilot</option>
+        <option>Pixhawk</option>
+        <option>PX4</option>
+        <option>Betaflight</option>
+        <option>INAV</option>
+        <option>STM32</option>
+        <option>ESP32</option>
+        <option>ESP8266</option>
+        <option>Arduino</option>
+        <option>Raspberry Pi Pico</option>
+      </select>
+
+      {flightController === 'Custom Board' && (
+        <input
+          placeholder="Enter custom board name"
+          value={flightCustomBoard}
+          onChange={e => setFlightCustomBoard(e.target.value)}
+        />
+      )}
+
+      <label>Connection</label>
+      <select
+        value={flightConnection}
+        onChange={e => setFlightConnection(e.target.value)}
+      >
+        <option>Wi-Fi</option>
+        <option>Bluetooth / BLE</option>
+        <option>USB Serial</option>
+        <option>UART</option>
+        <option>MQTT</option>
+        <option>Ethernet</option>
+      </select>
+
+      <label>Telemetry Protocol</label>
+      <select
+        value={flightProtocol}
+        onChange={e => setFlightProtocol(e.target.value)}
+      >
+        <option>MAVLink</option>
+        <option>MSP</option>
+        <option>CRSF</option>
+        <option>UART JSON</option>
+        <option>MQTT JSON</option>
+        <option>Custom</option>
+      </select>
+
+      <label>IMU Sensor Configuration</label>
+      <select
+        value={flightImuAxes}
+        onChange={e => setFlightImuAxes(e.target.value)}
+      >
+        <option>3-axis</option>
+        <option>6-axis</option>
+        <option>9-axis</option>
+      </select>
+
+      <label>Serial Baud Rate</label>
+      <select
+        value={flightBaudRate}
+        onChange={e => setFlightBaudRate(e.target.value)}
+      >
+        <option>9600</option>
+        <option>57600</option>
+        <option>115200</option>
+        <option>230400</option>
+        <option>460800</option>
+        <option>921600</option>
+
+
+      </select>
+
+      {flightConnection === 'USB Serial' && (
+        <div className="flight-usb-panel">
+          <h3>USB SERIAL CONNECTION</h3>
+
+          <button type="button" onClick={scanFlightUSB}>
+            Scan USB Devices
+          </button>
+
+          <p>{flightUsbStatus}</p>
+
+          {flightUsbDevices.map(device => (
+            <div key={device.deviceId}>
+              <p>
+                {device.name || 'USB Serial Device'}
+                {' '} (VID: {device.vendorId}, PID: {device.productId})
+              </p>
+              <button
+                type="button"
+                onClick={() => setFlightUsbSelectedId(device.deviceId)}
+              >
+                {flightUsbSelectedId === device.deviceId
+                  ? 'Selected'
+                  : 'Select'}
+              </button>
+            </div>
+          ))}
+
+          <button type="button" onClick={connectFlightUSB}>
+            Connect USB
+          </button>
+        </div>
+      )}
+  </div>
+)}
+    <h3>✈ APM 2.8 Flight Telemetry</h3>
+
+    <div className="apm-status">
+      <span>DISCONNECTED</span>
+      <span>DISARMED</span>
+    </div>
+
+    <div className="apm-hud">
+      <div className="apm-horizon">
+        <div className="apm-sky">PITCH / ROLL</div>
+        <div className="apm-ground"></div>
+        <span>＋</span>
+      </div>
+      <div className="apm-compass">
+        <h2>000°</h2>
+        <small>HEADING</small>
+      </div>
+    </div>
+
+    <div className="apm-grid">
+      {[
+        ['ALTITUDE', '-- m'],
+        ['GROUND SPEED', '-- m/s'],
+        ['VERTICAL SPEED', '-- m/s'],
+        ['YAW', '--°'],
+        ['WAYPOINT DISTANCE', '-- m'],
+        ['AIR SPEED', '-- m/s'],
+        ['BATTERY VOLTAGE', '-- V'],
+        ['BATTERY CURRENT', '-- A'],
+        ['BATTERY LEVEL', '-- %'],
+        ['GPS SATELLITES', '--'],
+        ['GPS FIX', 'NO FIX'],
+        ['VIBRATION', '--']
+      ].map(([label, value]) => (
+        <div className="apm-metric" key={label}>
+          <small>{label}</small>
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+
+    <div className="apm-footer">
+      EKF: -- | MAVLINK: WAITING
+    </div>
+  </div>
+)}
 {currentPage === 'workspace' && (
   <div
     className="resize-handle"
@@ -2261,7 +2634,8 @@ onPointerDown={e => {
   </div>
 )}
           </div>
-        ))}
+        )
+        })}
       </main>
 {currentPage === 'workspace' && showDeleteZone && (
   <div className="delete-zone">
