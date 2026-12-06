@@ -26,11 +26,17 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
+
+
       - name: Install firmware libraries
         run: |
           arduino-cli lib install ArduinoJson
           arduino-cli lib install ESP32Servo
 
+      - name: Prepare firmware credentials
+        run: |
+          cp firmware/ESP32/LA3_ESP32/secrets.example.h \
+             firmware/ESP32/LA3_ESP32/secrets.h
       - name: Compile ESP32 firmware
         run: |
           arduino-cli compile -j 2 \

@@ -28,3 +28,4 @@ dist-ssr
 android/.gradle/
 android/local.properties
 android/**/build/
+firmware/ESP32/LA3_ESP32/secrets.h

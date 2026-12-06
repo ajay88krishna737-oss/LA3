@@ -12,7 +12,7 @@ const widgetTypes = [
   'Joystick', 'RGB Light', 'Value Display',
   'Button', 'Temperature', 'Alert Buzzer',
   'Drawing Pad', 'Voice Control', 'Camera View',
-  'Servo Motor', 'DC Motor', 'Motor Driver',
+   'DC Motor', 'Motor Driver',
   'Relay Control', 'Sensor Input',"Universal Flight Dashboard"
 ]
 const hardwareCategories = [
@@ -37,7 +37,53 @@ const hardwareProtocols = [
   'Bluetooth',
   'MQTT'
 ]
-
+const boardCapabilities = {
+  'ESP32': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'ESP32 C3': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'ESP8266': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'Arduino Uno': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'Arduino Mega': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'Arduino Nano': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'STM32': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'Raspberry Pi Pico': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  },
+  'Raspberry Pi': {
+    pwm: true,
+    servo: true,
+    analogOutput: true
+  }
+}
 export default function App() {
 const [user, setUser] = useState(null)
 const [authLoading, setAuthLoading] = useState(true)
@@ -193,7 +239,8 @@ useEffect(() => {
             user_id: user.id,
             name: project.name,
             widgets: project.widgets || [],
-            devices: project.devices || []
+            devices: project.devices || [],
+            project_data: project.project_data || {}
           }))
 
           const { data: migrated, error: migrationError } =
@@ -557,7 +604,130 @@ const response = await fetch(`http://${targetIP}/api/control`, {
     alert('GPIO Error: ' + error.message)
   }
 }
+async function sendPWMCommand(widget, value) {
+  const hardware = hardwareItems.find(
+    item => item.id === widget.hardwareId
+  )
 
+  if (!hardware) {
+    alert('Select PWM hardware in Widget Settings')
+    return
+  }
+
+  if (hardware.protocol !== 'PWM') {
+    alert('Set hardware protocol to PWM')
+    return
+  }
+
+  if (hardware.direction !== 'Output') {
+    alert('Set hardware direction to Output')
+    return
+  }
+
+  const device = devices.find(
+    item => item.deviceId === widget.deviceId
+  )
+
+  if (!device) {
+    alert('Select a connected device in Widget Settings')
+    return
+  }
+
+const outputMode = widget.outputMode || 'PWM'
+
+const command = {
+  type: 'PWM',
+  mode: outputMode,
+  deviceId: device.deviceId,
+  board: device.board,
+  pin: hardware.pin,
+  value: Number(value),
+  min: Number(widget.min ?? 0),
+  max: Number(widget.max ?? (outputMode === 'Servo' ? 180 : 100)),
+  unit: outputMode === 'Servo' ? 'degrees' : 'percent',
+  virtualPin: widget.pin || hardware.virtualPin || 'V0'
+}
+  try {
+    if (device.connection === 'MQTT') {
+      const client = mqttClient.current
+      const topic = String(
+        device.connectionConfig?.mqtt?.topic || mqttTopic
+      ).trim()
+
+      if (!client || !client.connected) {
+        throw new Error('Connect to MQTT broker first')
+      }
+
+      if (!topic) throw new Error('Enter MQTT command topic')
+
+      client.publish(topic, JSON.stringify(command), { qos: 1 })
+      return
+    }
+
+    if (device.connection === 'Bluetooth') {
+      const config = device.connectionConfig?.bluetooth || {}
+
+      if (!bluetoothConnectedIds.includes(config.deviceId)) {
+        throw new Error('Connect BLE first using the device card')
+      }
+
+      if (!config.serviceUUID || !config.characteristicUUID) {
+        throw new Error('Enter BLE Service and Characteristic UUID')
+      }
+
+      await BleClient.write(
+        config.deviceId,
+        config.serviceUUID,
+        config.characteristicUUID,
+        JSON.stringify(command)
+      )
+      return
+    }
+
+    if (device.connection === 'USB Serial') {
+      if (device.status !== 'Connected') {
+        throw new Error('Connect USB first using the device card')
+      }
+
+      await UsbSerial.write({
+        data: JSON.stringify(command) + '\n'
+      })
+      return
+    }
+
+    const targetIP =
+      device.connection === 'Wi-Fi'
+        ? device.connectionConfig?.wifi?.ip
+        : device.connection === 'Ethernet'
+          ? device.connectionConfig?.ethernet?.ip
+          : ''
+
+    if (!targetIP) {
+      throw new Error('Enter device IP address')
+    }
+
+    const response = await fetch(
+      `http://${targetIP}/api/control`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-LA3-Device-ID': device.deviceId,
+          'X-LA3-Device-Secret': device.deviceSecret
+        },
+        body: JSON.stringify(command)
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'PWM command failed')
+    }
+  } catch (error) {
+    alert('PWM Error: ' + error.message)
+  }
+}
 useEffect(() => {
   const wifiDevices = devices.filter(device =>
     device.connection === 'Wi-Fi' &&
@@ -580,10 +750,34 @@ useEffect(() => {
 
   setProjects(prev => prev.map(project =>
     project.id === currentProjectId
-      ? { ...project, widgets, devices }
+      ? {
+          ...project,
+          widgets,
+          devices,
+          project_data: {
+            widgetValues,
+            pinValues,
+            devicePinValues,
+            chartHistory,
+            drawings,
+            hardwareItems
+          }
+        }
       : project
   ))
-}, [widgets, devices, currentProjectId, projectsOwnerId, user])
+}, [
+  widgets,
+  devices,
+  widgetValues,
+  pinValues,
+  devicePinValues,
+  chartHistory,
+  drawings,
+  hardwareItems,
+  currentProjectId,
+  projectsOwnerId,
+  user
+])
 
 useEffect(() => {
   if (!projectsOwnerId || !user || projectsOwnerId !== user.id) return
@@ -597,6 +791,7 @@ useEffect(() => {
       name: project.name,
       widgets: project.widgets || [],
       devices: project.devices || [],
+      project_data: project.project_data || {},
       updated_at: new Date().toISOString()
     }))
 
@@ -1126,7 +1321,15 @@ function createProject() {
     id: 'project-' + Date.now(),
     name,
     widgets: [],
-    devices: []
+    devices: [],
+    project_data: {
+      widgetValues: {},
+      pinValues: {},
+      devicePinValues: {},
+      chartHistory: {},
+      drawings: {},
+      hardwareItems: []
+    }
   }
 
   setProjects(prev => [...prev, project])
@@ -1138,6 +1341,15 @@ function openProject(project, action) {
   setCurrentProjectId(project.id)
   setWidgets(project.widgets || [])
   setDevices(project.devices || [])
+
+  const saved = project.project_data || {}
+  setWidgetValues(saved.widgetValues || {})
+  setPinValues(saved.pinValues || {})
+  setDevicePinValues(saved.devicePinValues || {})
+  setChartHistory(saved.chartHistory || {})
+  setDrawings(saved.drawings || {})
+  setHardwareItems(saved.hardwareItems || [])
+
   setCurrentPage(action === 'control' ? 'control' : 'workspace')
   setShowConnection(action === 'connect')
   setEditingWidget(null)
@@ -1572,7 +1784,75 @@ setWidgets(prev => prev.map(w =>
         w.id === editingWidget ? {...w, max: Number(e.target.value)} : w
       ))}
     />
+{['Horizontal Slider', 'Vertical Slider'].includes(
+  widgets.find(w => w.id === editingWidget)?.type
+) && (
+  <>
+    <label>Output Mode</label>
+    <select
+      value={widgets.find(w => w.id === editingWidget)?.outputMode || 'PWM'}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget
+          ? {
+              ...w,
+              outputMode: e.target.value,
+              min: e.target.value === 'Servo' ? 0 : 0,
+              max: e.target.value === 'Servo' ? 180 : 100,
+              unit: e.target.value === 'Servo' ? '°' : '%'
+            }
+          : w
+      ))}
+    >
+      <option value="PWM">PWM Duty Cycle (0–100%)</option>
+      <option value="Servo">Servo Angle (0–180°)</option>
+    </select>
+  </>
+)}
+{['Horizontal Slider', 'Vertical Slider'].includes(
+  widgets.find(w => w.id === editingWidget)?.type
+) && (
+  <>
+    <label>Slider Unit</label>
+    <select
+      value={widgets.find(w => w.id === editingWidget)?.unit || ''}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget
+          ? {...w, unit: e.target.value}
+          : w
+      ))}
+    >
+      <option value="">No Unit</option>
+      <option value="°">Degrees (°)</option>
+      <option value="%">Percentage (%)</option>
+      <option value="V">Volts (V)</option>
+      <option value="°C">Temperature (°C)</option>
+    </select>
+  </>
+)}
 
+{widgets.find(w => w.id === editingWidget)?.type === 'Chart' && (
+  <>
+    <label>X-Axis Label</label>
+    <input
+      value={widgets.find(w => w.id === editingWidget)?.xAxisLabel ?? 'Time'}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget
+          ? {...w, xAxisLabel: e.target.value}
+          : w
+      ))}
+    />
+
+    <label>Y-Axis Label</label>
+    <input
+      value={widgets.find(w => w.id === editingWidget)?.yAxisLabel ?? 'Value'}
+      onChange={e => setWidgets(prev => prev.map(w =>
+        w.id === editingWidget
+          ? {...w, yAxisLabel: e.target.value}
+          : w
+      ))}
+    />
+  </>
+)}
 {widgets.find(w => w.id === editingWidget)?.type === 'Camera View' && (
   <>
     <label>Camera Stream URL</label>
@@ -1962,21 +2242,48 @@ style={{
     {widgetValues[widget.id] ? 'ON' : 'OFF'}
   </button>
 )}
+
 {widget.type === 'Horizontal Slider' && (
-  <input
-    className="horizontal-slider"
-    type="range"
-    min={widget.min ?? 0}
-    max={widget.max ?? 100}
-    value={widgetValues[widget.id] ?? (widget.min ?? 0)}
-    onChange={e => setWidgetValues(prev => ({
-      ...prev,
-      [widget.id]: Number(e.target.value)
-    }))}
+  <div
     onPointerDown={e => e.stopPropagation()}
-    onTouchStart={e => e.stopPropagation()}
-  />
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+      width: '100%'
+    }}
+  >
+    <h3 style={{ textAlign: 'center', margin: 0 }}>
+      {widgetValues[widget.id] ?? (widget.min ?? 0)}
+      {widget.unit || ''}
+    </h3>
+
+    <input
+      className="horizontal-slider"
+      type="range"
+      min={widget.min ?? 0}
+      max={widget.max ?? 100}
+      value={widgetValues[widget.id] ?? (widget.min ?? 0)}
+onChange={e => {
+  const nextValue = Number(e.target.value)
+
+  setWidgetValues(prev => ({
+    ...prev,
+    [widget.id]: nextValue
+  }))
+
+  sendPWMCommand(widget, nextValue)
+}}
+      onTouchStart={e => e.stopPropagation()}
+    />
+
+    <small style={{ display: 'flex', justifyContent: 'space-between' }}>
+      <span>{widget.min ?? 0}</span>
+      <span>{widget.max ?? 100}</span>
+    </small>
+  </div>
 )}
+
 {widget.type === 'LED Indicator' && (
   <div style={{
     display: 'flex',
@@ -2037,16 +2344,63 @@ style={{
   </div>
 )}
 
-{widget.type === 'Gauge' && (
-  <div>
-    <h2>{currentPinValue ?? '--'}</h2>
-    <p>{widget.pin}</p>
-    <progress
-      value={Number(currentPinValue ?? 0)}
-      max={Number(widget.max ?? 100)}
-    />
-  </div>
-)}
+{widget.type === 'Gauge' && (() => {
+  const value = Number(currentPinValue ?? 0)
+  const min = Number(widget.min ?? 0)
+  const max = Number(widget.max ?? 100)
+  const safeMax = max > min ? max : min + 1
+  const percent = Math.max(0, Math.min(100,
+    ((value - min) / (safeMax - min)) * 100
+  ))
+  const circumference = 2 * Math.PI * 48
+
+  return (
+    <div style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      width: '100%'
+    }}>
+      <svg viewBox="0 0 120 120" width="100%" height="130">
+        <circle
+          cx="60" cy="60" r="48"
+          fill="none"
+          stroke="#344054"
+          strokeWidth="9"
+        />
+        <circle
+          cx="60" cy="60" r="48"
+          fill="none"
+          stroke="#caff32"
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - percent / 100)}
+          transform="rotate(-90 60 60)"
+        />
+        <text
+          x="60" y="57"
+          textAnchor="middle"
+          fill="white"
+          fontSize="23"
+          fontWeight="bold"
+        >
+          {currentPinValue ?? '--'}
+        </text>
+        <text
+          x="60" y="74"
+          textAnchor="middle"
+          fill="#aab2c0"
+          fontSize="9"
+        >
+          VALUE
+        </text>
+      </svg>
+      <small>{widget.pin || 'No pin selected'}</small>
+      <small>{min} — {safeMax}</small>
+    </div>
+  )
+})()}
 {widget.type === 'Voice Control' && (
   <div style={{
     display: 'flex',
@@ -2147,45 +2501,133 @@ style={{
     </button>
   </div>
 )}
-{widget.type === 'Chart' && (
-  <div>
-    <svg viewBox="0 0 200 100" width="100%" height="90">
-      {(() => {
-        const history = currentChartHistory || []
-        const values = history.map(item => item.value)
-        const min = Math.min(...values, 0)
-        const max = Math.max(...values, 100)
-        const range = max - min || 1
+{widget.type === 'Chart' && (() => {
+  const history = currentChartHistory || []
+  const min = Number(widget.min ?? 0)
+  const max = Number(widget.max ?? 100)
+  const safeMax = max > min ? max : min + 1
+  const range = safeMax - min
 
-        const points = values.map((value, index) => {
-          const x = values.length > 1
-            ? index * 200 / (values.length - 1)
-            : 200
+  const chartLeft = 32
+  const chartRight = 194
+  const chartTop = 10
+  const chartBottom = 105
+  const chartWidth = chartRight - chartLeft
+  const chartHeight = chartBottom - chartTop
 
-          const y = 90 - ((value - min) / range) * 80
+  const points = history.map((item, index) => {
+    const x = history.length > 1
+      ? chartLeft + index * chartWidth / (history.length - 1)
+      : chartRight
 
-          return `${x},${y}`
-        }).join(' ')
+    const value = Math.max(min, Math.min(safeMax, Number(item.value)))
+    const y = chartBottom - ((value - min) / range) * chartHeight
 
-        return (
+    return `${x},${y}`
+  }).join(' ')
+
+  return (
+    <div style={{width: '100%', textAlign: 'center'}}>
+      <svg viewBox="0 0 220 145" width="100%" role="img">
+        {[0, 1, 2, 3, 4].map(i => {
+          const y = chartTop + i * chartHeight / 4
+          const value = safeMax - i * range / 4
+
+          return (
+            <g key={i}>
+              <line
+                x1={chartLeft}
+                y1={y}
+                x2={chartRight}
+                y2={y}
+                stroke="#465064"
+                strokeWidth="0.6"
+                strokeDasharray="3 3"
+              />
+              <text
+                x="27"
+                y={y + 3}
+                textAnchor="end"
+                fill="#aab2c0"
+                fontSize="7"
+              >
+                {Number(value.toFixed(1))}
+              </text>
+            </g>
+          )
+        })}
+
+        <line
+          x1={chartLeft}
+          y1={chartTop}
+          x2={chartLeft}
+          y2={chartBottom}
+          stroke="#aab2c0"
+        />
+        <line
+          x1={chartLeft}
+          y1={chartBottom}
+          x2={chartRight}
+          y2={chartBottom}
+          stroke="#aab2c0"
+        />
+
+        {history.length > 0 && (
           <polyline
             points={points}
             fill="none"
             stroke="#caff32"
-            strokeWidth="3"
+            strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-        )
-      })()}
-    </svg>
+        )}
 
-    <div style={{textAlign: 'center'}}>
-      <strong>{currentPinValue ?? '--'}</strong>
-      <small> {widget.pin}</small>
+        {history.length > 0 && (
+          <circle
+            cx={Number(points.split(' ').at(-1).split(',')[0])}
+            cy={Number(points.split(' ').at(-1).split(',')[1])}
+            r="3"
+            fill="#caff32"
+          />
+        )}
+
+        <text
+          x="113"
+          y="140"
+          textAnchor="middle"
+          fill="#caff32"
+          fontSize="8"
+        >
+          {widget.xAxisLabel || 'Time'}
+        </text>
+
+        <text
+          x="8"
+          y="58"
+          textAnchor="middle"
+          fill="#caff32"
+          fontSize="8"
+          transform="rotate(-90 8 58)"
+        >
+          {widget.yAxisLabel || 'Value'}
+        </text>
+
+        <text x={chartLeft} y="116" fill="#aab2c0" fontSize="7">
+          {history.length ? new Date(history[0].time).toLocaleTimeString() : '--'}
+        </text>
+        <text x={chartRight} y="116" textAnchor="end" fill="#aab2c0" fontSize="7">
+          {history.length ? new Date(history.at(-1).time).toLocaleTimeString() : '--'}
+        </text>
+      </svg>
+
+      <div style={{textAlign: 'center'}}>
+        <strong>{currentPinValue ?? '--'}</strong>
+        <small> {widget.pin}</small>
+      </div>
     </div>
-  </div>
-)}
+  )
+})()}
 {widget.type === 'Joystick' && (
   <div
     className="joystick-base"
@@ -2372,17 +2814,139 @@ style={{
     <p>Waiting for hardware data...</p>
   </div>
 )}
-            {widget.type === 'RGB Light' && <input type="color" />}
-{widget.type === 'Vertical Slider' && (
-  <input
-    className="vertical-slider"
-    type="range"
-    min="0"
-    max="100"
-    defaultValue="50"
+{widget.type === 'RGB Light' && (
+  <div
     onPointerDown={e => e.stopPropagation()}
-    onTouchStart={e => e.stopPropagation()}
-  />
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '10px'
+    }}
+  >
+    <div
+      style={{
+        width: '75px',
+        height: '75px',
+        borderRadius: '50%',
+        background: widgetValues[widget.id]?.color || '#ff0000',
+        boxShadow: `0 0 25px ${widgetValues[widget.id]?.color || '#ff0000'}`,
+        border: '3px solid white'
+      }}
+    />
+
+    <input
+      type="color"
+      value={widgetValues[widget.id]?.color || '#ff0000'}
+      onChange={e => setWidgetValues(prev => ({
+        ...prev,
+        [widget.id]: {
+          ...prev[widget.id],
+          color: e.target.value
+        }
+      }))}
+    />
+
+    <small>{widgetValues[widget.id]?.color || '#ff0000'}</small>
+  </div>
+)}
+
+{widget.type === 'Alert Buzzer' && (
+  <div
+    onPointerDown={e => e.stopPropagation()}
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '10px'
+    }}
+  >
+    <div style={{
+      fontSize: '42px',
+      color: widgetValues[widget.id]?.buzzerOn ? '#ff3333' : '#888'
+    }}>
+      🔔
+    </div>
+
+    <button
+      onClick={() => {
+        const active = !widgetValues[widget.id]?.buzzerOn
+
+        if (active) {
+          if (
+            typeof navigator !== 'undefined' &&
+            typeof navigator.vibrate === 'function'
+          ) {
+            navigator.vibrate([500, 200, 500, 200, 500])
+          } else {
+            alert('Vibration is not supported on this device.')
+            return
+          }
+        } else {
+          navigator.vibrate(0)
+        }
+
+        setWidgetValues(prev => ({
+          ...prev,
+          [widget.id]: {
+            ...prev[widget.id],
+            buzzerOn: active
+          }
+        }))
+      }}
+      style={{
+        padding: '10px 18px',
+        borderRadius: '10px',
+        border: 'none',
+        background: widgetValues[widget.id]?.buzzerOn ? '#ff3333' : '#caff32',
+        color: '#111',
+        fontWeight: 'bold'
+      }}
+    >
+      {widgetValues[widget.id]?.buzzerOn ? 'STOP ALERT' : 'START ALERT'}
+    </button>
+
+    <small>
+      {widgetValues[widget.id]?.buzzerOn ? 'Alert Active' : 'Alert Off'}
+    </small>
+  </div>
+)}
+{widget.type === 'Vertical Slider' && (
+  <div
+    onPointerDown={e => e.stopPropagation()}
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '8px'
+    }}
+  >
+    <strong>
+      {widgetValues[widget.id] ?? (widget.min ?? 0)}
+      {widget.unit || ''}
+    </strong>
+
+    <input
+      className="vertical-slider"
+      type="range"
+      min={widget.min ?? 0}
+      max={widget.max ?? 100}
+      value={widgetValues[widget.id] ?? (widget.min ?? 0)}
+      onChange={e => {
+        const nextValue = Number(e.target.value)
+
+        setWidgetValues(prev => ({
+          ...prev,
+          [widget.id]: nextValue
+        }))
+
+        sendPWMCommand(widget, nextValue)
+      }}
+      onTouchStart={e => e.stopPropagation()}
+    />
+
+    <small>{widget.min ?? 0} — {widget.max ?? 100}</small>
+  </div>
 )}
 {widget.type === 'Camera View' && (
   <div className="camera-view">

@@ -1,0 +1,4 @@
+#pragma once
+
+#define LA3_DEVICE_ID "YOUR_DEVICE_ID"
+#define LA3_DEVICE_SECRET "YOUR_DEVICE_SECRET"
