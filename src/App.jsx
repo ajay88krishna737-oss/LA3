@@ -266,9 +266,36 @@ useEffect(() => {
       if (cancelled) return
 
       setProjects(finalProjects)
-      setCurrentProjectId(null)
-      setWidgets([])
-      setDevices([])
+
+      const lastProjectId = localStorage.getItem(
+        'la3LastProject_' + user.id
+      )
+      const lastProject = finalProjects.find(
+        project => String(project.id) === lastProjectId
+      )
+
+      if (lastProject) {
+        setCurrentProjectId(lastProject.id)
+        setWidgets(lastProject.widgets || [])
+        setDevices(lastProject.devices || [])
+
+        const saved = lastProject.project_data || {}
+        setWidgetValues(saved.widgetValues || {})
+        setPinValues(saved.pinValues || {})
+        setDevicePinValues(saved.devicePinValues || {})
+        setChartHistory(saved.chartHistory || {})
+        setDrawings(saved.drawings || {})
+        if (Array.isArray(saved.hardwareItems)) {
+          setHardwareItems(saved.hardwareItems)
+        }
+        setCurrentPage('workspace')
+      } else {
+        setCurrentProjectId(null)
+        setWidgets([])
+        setDevices([])
+        setCurrentPage('templates')
+      }
+
       setProjectsOwnerId(user.id)
     }
 
@@ -744,6 +771,69 @@ useEffect(() => {
 
   return () => clearInterval(timer)
 }, [devices, hardwareItems])
+
+useEffect(() => {
+  if (!user || projectsOwnerId !== user.id || !currentProjectId) return
+
+  const saveWorkspaceLocally = () => {
+    try {
+      const savedProjects = JSON.parse(
+        localStorage.getItem('la3Projects') || '[]'
+      )
+
+      const updatedProjects = savedProjects.map(project =>
+        String(project.id) === String(currentProjectId)
+          ? {
+              ...project,
+              widgets,
+              devices,
+              project_data: {
+                widgetValues,
+                pinValues,
+                devicePinValues,
+                chartHistory,
+                drawings,
+                hardwareItems
+              }
+            }
+          : project
+      )
+
+      localStorage.setItem(
+        'la3Projects',
+        JSON.stringify(updatedProjects)
+      )
+    } catch (error) {
+      console.error('Workspace background save failed:', error)
+    }
+  }
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      saveWorkspaceLocally()
+    }
+  }
+
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pagehide', saveWorkspaceLocally)
+
+  return () => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener('pagehide', saveWorkspaceLocally)
+  }
+}, [
+  user,
+  projectsOwnerId,
+  currentProjectId,
+  widgets,
+  devices,
+  widgetValues,
+  pinValues,
+  devicePinValues,
+  chartHistory,
+  drawings,
+  hardwareItems
+])
 
 useEffect(() => {
   if (!user || projectsOwnerId !== user.id || !currentProjectId) return
@@ -1339,6 +1429,10 @@ function createProject() {
 
 function openProject(project, action) {
   setCurrentProjectId(project.id)
+localStorage.setItem(
+  'la3LastProject_' + user.id,
+  String(project.id)
+)
   setWidgets(project.widgets || [])
   setDevices(project.devices || [])
 
