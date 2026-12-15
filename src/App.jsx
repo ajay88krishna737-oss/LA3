@@ -1640,7 +1640,7 @@ if (!user) {
 }
 if (currentPage === 'location') {
   return (
-    <div className="app">
+    <div className="app location-page">
       <header className="topbar">
         <h2>📍 LA3 Live Location</h2>
         <button onClick={() => setCurrentPage('workspace')}>
