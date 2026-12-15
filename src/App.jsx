@@ -187,7 +187,12 @@ const [cameraPhotos, setCameraPhotos] = useState(() => {
 })
 
 const [showCameraGallery, setShowCameraGallery] = useState(false)
-const [currentPage, setCurrentPage] = useState('templates')
+const [currentPage, setCurrentPage] = useState(() => {
+  const saved = localStorage.getItem('la3CurrentPage')
+  return ['templates', 'workspace', 'location'].includes(saved)
+    ? saved
+    : 'templates'
+})
 const [theme, setTheme] = useState(
   () => localStorage.getItem('la3Theme') || 'dark'
 )
@@ -203,6 +208,12 @@ useEffect(() => {
   document.body.dataset.theme = theme
   localStorage.setItem('la3Theme', theme)
 }, [theme])
+
+useEffect(() => {
+  if (currentPage !== 'settings') {
+    localStorage.setItem('la3CurrentPage', currentPage)
+  }
+}, [currentPage])
 const [projects, setProjects] = useState(() => {
   try {
     const saved = JSON.parse(localStorage.getItem('la3Projects') || 'null')
@@ -1637,7 +1648,7 @@ if (currentPage === 'location') {
         </button>
       </header>
 
-      <section className="widget-library">
+      <section className="widget-library location-panel">
         <h3>📱 Phone GPS</h3>
 
         <p>Status: {phoneGpsStatus}</p>
@@ -1664,7 +1675,7 @@ if (currentPage === 'location') {
         )}
       </section>
 
-      <section className="widget-library">
+      <section className="widget-library location-panel">
         <h3>🗺️ Live Map</h3>
 
         {phoneLocation ? (

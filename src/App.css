@@ -1057,3 +1057,22 @@ body[data-theme="light"] button {
   max-height: 360px;
   overflow-y: auto;
 }
+
+/* LA3 Live Location page layout */
+.location-page {
+  min-height: 100vh;
+  height: auto;
+  overflow-y: auto;
+  padding-bottom: 30px;
+}
+
+.location-page .location-panel {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  margin: 12px;
+}
