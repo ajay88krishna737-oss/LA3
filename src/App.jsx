@@ -1627,7 +1627,6 @@ if (!user) {
     </div>
   )
 }
-if (currentPage === 'settings') {
 if (currentPage === 'location') {
   return (
     <div className="app">
@@ -1683,6 +1682,7 @@ if (currentPage === 'location') {
     </div>
   )
 }
+if (currentPage === 'settings') {
   return (
     <div className="app settings-page">
       <header className="topbar">
