@@ -1,6 +1,6 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { supabase } from './supabaseClient'
 import { useState, useRef, useEffect } from 'react'
-import { registerPlugin } from '@capacitor/core'
 import { BleClient } from '@capacitor-community/bluetooth-le'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { connect } from 'mqtt'
@@ -415,6 +415,81 @@ const [showFlightConfig, setShowFlightConfig] = useState(false)
 const [flightUsbDevices, setFlightUsbDevices] = useState([])
 const [flightUsbSelectedId, setFlightUsbSelectedId] = useState(null)
 const [flightUsbStatus, setFlightUsbStatus] = useState('Not connected')
+// LA3 Live Location
+const [phoneLocation, setPhoneLocation] = useState(null)
+const [phoneGpsStatus, setPhoneGpsStatus] = useState('Not tracking')
+const [phoneGpsWatchId, setPhoneGpsWatchId] = useState(null)
+// Start phone GPS tracking
+async function startPhoneGPS() {
+  try {
+    setPhoneGpsStatus('Requesting permission...')
+
+    if (phoneGpsWatchId !== null) {
+      await Geolocation.clearWatch({ id: phoneGpsWatchId })
+      setPhoneGpsWatchId(null)
+    }
+
+    if (Capacitor.isNativePlatform()) {
+      const permission = await Geolocation.requestPermissions()
+
+      if (permission.location !== 'granted') {
+        throw new Error('Location permission denied')
+      }
+    }
+
+    setPhoneGpsStatus('Searching for GPS...')
+
+    const watchId = await Geolocation.watchPosition(
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 1000
+      },
+      (position, error) => {
+        if (error) {
+          setPhoneGpsStatus(error.message || 'GPS error')
+          return
+        }
+
+        if (!position) return
+
+        setPhoneLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          speed: position.coords.speed,
+          heading: position.coords.heading
+        })
+
+        setPhoneGpsStatus('GPS Active')
+      }
+    )
+
+    setPhoneGpsWatchId(watchId)
+
+  } catch (error) {
+    setPhoneGpsStatus(error.message || 'GPS failed')
+  }
+}
+
+// Stop phone GPS tracking
+async function stopPhoneGPS() {
+  if (phoneGpsWatchId !== null) {
+    await Geolocation.clearWatch({ id: phoneGpsWatchId })
+    setPhoneGpsWatchId(null)
+  }
+
+  setPhoneGpsStatus('Not tracking')
+}
+
+// Clean up GPS when app closes
+useEffect(() => {
+  return () => {
+    if (phoneGpsWatchId !== null) {
+      Geolocation.clearWatch({ id: phoneGpsWatchId })
+    }
+  }
+}, [phoneGpsWatchId])
 async function readESP32(device, silent = false) {
   try {
     const targetIP =
@@ -1553,6 +1628,61 @@ if (!user) {
   )
 }
 if (currentPage === 'settings') {
+if (currentPage === 'location') {
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h2>📍 LA3 Live Location</h2>
+        <button onClick={() => setCurrentPage('workspace')}>
+          ← Back
+        </button>
+      </header>
+
+      <section className="widget-library">
+        <h3>📱 Phone GPS</h3>
+
+        <p>Status: {phoneGpsStatus}</p>
+
+        <button onClick={startPhoneGPS}>
+          ▶ Start GPS
+        </button>
+
+        <button onClick={stopPhoneGPS}>
+          ■ Stop GPS
+        </button>
+
+        {phoneLocation && (
+          <>
+            <p>Latitude: {phoneLocation.latitude}</p>
+            <p>Longitude: {phoneLocation.longitude}</p>
+            <p>Accuracy: {phoneLocation.accuracy} metres</p>
+            <p>
+              Speed: {phoneLocation.speed == null
+                ? 'Unavailable'
+                : `${(phoneLocation.speed * 3.6).toFixed(1)} km/h`}
+            </p>
+          </>
+        )}
+      </section>
+
+      <section className="widget-library">
+        <h3>🗺️ Live Map</h3>
+
+        {phoneLocation ? (
+          <iframe
+            title="LA3 Live GPS Map"
+            width="100%"
+            height="350"
+            style={{ border: 0, borderRadius: '12px' }}
+            src={`https://www.openstreetmap.org/export/embed.html?bbox=${phoneLocation.longitude - 0.01}%2C${phoneLocation.latitude - 0.01}%2C${phoneLocation.longitude + 0.01}%2C${phoneLocation.latitude + 0.01}&layer=mapnik&marker=${phoneLocation.latitude}%2C${phoneLocation.longitude}`}
+          />
+        ) : (
+          <p>Start GPS to display your location on the map.</p>
+        )}
+      </section>
+    </div>
+  )
+}
   return (
     <div className="app settings-page">
       <header className="topbar">
@@ -1704,7 +1834,9 @@ if (currentPage === 'templates') {
 </div>
   <div>
     <button onClick={openSettings}>⚙️ Settings</button>
-
+<button onClick={() => setCurrentPage('location')}>
+  📍 Live Location
+</button>
     {currentPage === 'workspace' ? (
       <button onClick={() => setCurrentPage('control')}>
         💾 Save Workspace
