@@ -89,20 +89,52 @@ const [user, setUser] = useState(null)
 const [authLoading, setAuthLoading] = useState(true)
 
 useEffect(() => {
-  supabase.auth.getSession().then(({ data, error }) => {
-    if (error) console.error('Session error:', error)
-    setUser(data?.session?.user ?? null)
+  let active = true
+  let authEventReceived = false
+
+  const timeoutId = setTimeout(() => {
+    if (active) {
+      console.error('LA3 authentication timeout')
+      setAuthLoading(false)
+    }
+  }, 10000)
+
+  const {
+    data: { subscription }
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    if (!active) return
+
+    authEventReceived = true
+    clearTimeout(timeoutId)
+    setUser(session?.user ?? null)
     setAuthLoading(false)
   })
 
-  const { data: { subscription } } =
-    supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
+  supabase.auth.getSession()
+    .then(({ data, error }) => {
+      if (!active || authEventReceived) return
+
+      if (error) console.error('Session error:', error)
+
+      clearTimeout(timeoutId)
+      setUser(data?.session?.user ?? null)
+      setAuthLoading(false)
+    })
+    .catch(error => {
+      if (!active) return
+
+      console.error('Session initialization failed:', error)
+      clearTimeout(timeoutId)
       setAuthLoading(false)
     })
 
-  return () => subscription.unsubscribe()
-}, [])
+  return () => {
+    active = false
+    clearTimeout(timeoutId)
+    subscription.unsubscribe()
+  }
+ }, [])
+
 
 const [email, setEmail] = useState('')
 const [password, setPassword] = useState('')
@@ -341,6 +373,7 @@ const [hardwarePin, setHardwarePin] = useState('34')
 const [hardwareDirection, setHardwareDirection] = useState('Input')
 const [hardwareUnit, setHardwareUnit] = useState('')
 const [hardwareVirtualPin, setHardwareVirtualPin] = useState('V0')
+const [hardwareDeviceId, setHardwareDeviceId] = useState('')
   const [devices, setDevices] = useState([])
   const [deviceName, setDeviceName] = useState('')
   const [selectedBoard, setSelectedBoard] = useState('ESP32')
@@ -475,11 +508,11 @@ async function readESP32(device, silent = false) {
 
 async function sendGPIOCommand(widget, value) {
   const hardware = hardwareItems.find(
-    item => item.id === widget.hardwareId
+    item => item.virtualPin === widget.pin
   )
 
   if (!hardware) {
-    alert('Connect hardware in Widget Settings')
+    alert('Assign hardware to this Virtual Pin in Hardware Library')
     return
   }
 
@@ -496,11 +529,11 @@ async function sendGPIOCommand(widget, value) {
   }
 
   const device = devices.find(
-    device => device.deviceId === widget.deviceId
+    device => device.deviceId === hardware.deviceId
   )
 
   if (!device) {
-    alert('Select a connected device in Widget Settings')
+    alert('Select the ESP32 in Hardware Library')
     return
   }
 try {
@@ -633,11 +666,11 @@ const response = await fetch(`http://${targetIP}/api/control`, {
 }
 async function sendPWMCommand(widget, value) {
   const hardware = hardwareItems.find(
-    item => item.id === widget.hardwareId
+    item => item.virtualPin === widget.pin
   )
 
   if (!hardware) {
-    alert('Select PWM hardware in Widget Settings')
+    alert('Assign PWM hardware in Hardware Library')
     return
   }
 
@@ -652,15 +685,16 @@ async function sendPWMCommand(widget, value) {
   }
 
   const device = devices.find(
-    item => item.deviceId === widget.deviceId
+    item => item.deviceId === hardware.deviceId
   )
 
   if (!device) {
-    alert('Select a connected device in Widget Settings')
+    alert('Select the ESP32 in Hardware Library')
     return
   }
 
-const outputMode = widget.outputMode || 'PWM'
+const outputMode =
+  /servo/i.test(hardware.name) ? 'Servo' : 'PWM'
 
 const command = {
   type: 'PWM',
@@ -983,9 +1017,26 @@ const newHardware = {
   pin: hardwarePin.trim(),
   direction: hardwareDirection,
   unit: hardwareUnit.trim(),
-virtualPin: hardwareVirtualPin
+virtualPin: hardwareVirtualPin,
+  deviceId: hardwareDeviceId
 }
   setHardwareItems(prev => [...prev, newHardware])
+
+  setWidgets(prev => prev.map(widget => {
+    if (
+      widget.pin !== newHardware.virtualPin ||
+      !['Horizontal Slider', 'Vertical Slider'].includes(widget.type)
+    ) return widget
+
+    const isServo = /servo/i.test(newHardware.name)
+
+    return {
+      ...widget,
+      min: 0,
+      max: isServo ? 180 : 100,
+      unit: isServo ? '°' : '%'
+    }
+  }))
 
   setHardwareName('')
   setHardwarePin('34')
@@ -1295,7 +1346,7 @@ function addWidget(type) {
         title: type,
         pin: freePin,
         min: 0,
-        max: 100,
+        max: type === 'Servo Motor' ? 180 : 100,
         x: 20,
         y: 20
       }
@@ -1680,6 +1731,19 @@ if (currentPage === 'templates') {
       <button onClick={() => setShowHardwareLibrary(false)}>✕</button>
     </div>
 
+    <label>Connected Device</label>
+    <select
+      value={hardwareDeviceId}
+      onChange={e => setHardwareDeviceId(e.target.value)}
+    >
+      <option value="">Select Device</option>
+      {devices.map(device => (
+        <option key={device.id} value={device.deviceId}>
+          {device.name} ({device.board})
+        </option>
+      ))}
+    </select>
+
     <label>Hardware Name</label>
     <input
       value={hardwareName}
@@ -1788,79 +1852,36 @@ if (currentPage === 'templates') {
         w.id === editingWidget ? {...w, title: e.target.value} : w
       ))}
     />
-<label>Virtual Pin</label>
-<select
-  value={widgets.find(w => w.id === editingWidget)?.pin || 'V0'}
-  onChange={e => {
-    const pin = e.target.value
-    const used = widgets.some(w =>
-      w.id !== editingWidget && w.pin === pin
-    )
 
-    if (used) {
-      alert('Pin already in use! Choose another pin.')
-      return
-    }
+    <label>Virtual Pin</label>
+    <select
+      value={widgets.find(w => w.id === editingWidget)?.pin || 'V0'}
+      onChange={e => {
+        const pin = e.target.value
+        const used = widgets.some(w =>
+          w.id !== editingWidget && w.pin === pin
+        )
 
-    setWidgets(prev => prev.map(w =>
-      w.id === editingWidget ? {...w, pin} : w
-    ))
-  }}
->
-  {Array.from({length: 100}, (_, i) => `V${i}`)
-    .filter(pin =>
-      pin === widgets.find(w => w.id === editingWidget)?.pin ||
-      !widgets.some(w => w.id !== editingWidget && w.pin === pin)
-    )
-    .map(pin => (
-      <option key={pin} value={pin}>{pin}</option>
-    ))}
-</select>
-<label>Connected Hardware</label>
-<select
-  value={widgets.find(w => w.id === editingWidget)?.hardwareId || ''}
-  onChange={e => {
-const selectedHardware = hardwareItems.find(
-  item => item.id === Number(e.target.value)
-)
+        if (used) {
+          alert('Pin already in use! Choose another pin.')
+          return
+        }
 
-const hardwareId = selectedHardware?.id || null
-const pin = selectedHardware?.virtualPin || 'V0'
+        setWidgets(prev => prev.map(w =>
+          w.id === editingWidget ? {...w, pin} : w
+        ))
+      }}
+    >
+      {Array.from({length: 100}, (_, i) => `V${i}`)
+        .filter(pin =>
+          pin === widgets.find(w => w.id === editingWidget)?.pin ||
+          !widgets.some(w => w.id !== editingWidget && w.pin === pin)
+        )
+        .map(pin => (
+          <option key={pin} value={pin}>{pin}</option>
+        ))}
+    </select>
 
-setWidgets(prev => prev.map(w =>
-  w.id === editingWidget
-    ? {...w, hardwareId, pin}
-    : w
-))
-  }}
->
-  <option value="">No Hardware Selected</option>
-  {hardwareItems.map(item => (
-    <option key={item.id} value={item.id}>
-{item.name} — GPIO {item.pin} — {item.virtualPin || 'V0'}
-    </option>
-  ))}
-</select>
-<label>Connected Device</label>
-<select
-  value={widgets.find(w => w.id === editingWidget)?.deviceId || ''}
-  onChange={e => {
-    const deviceId = e.target.value || null
-
-    setWidgets(prev => prev.map(w =>
-      w.id === editingWidget
-        ? {...w, deviceId}
-        : w
-    ))
-  }}
->
-  <option value="">No Device Selected</option>
-  {devices.map(device => (
-    <option key={device.id} value={device.deviceId}>
-      {device.name} — {device.board} — {device.connection}
-    </option>
-  ))}
-</select>
     <label>Minimum Value</label>
     <input
       type="number"
@@ -1878,88 +1899,7 @@ setWidgets(prev => prev.map(w =>
         w.id === editingWidget ? {...w, max: Number(e.target.value)} : w
       ))}
     />
-{['Horizontal Slider', 'Vertical Slider'].includes(
-  widgets.find(w => w.id === editingWidget)?.type
-) && (
-  <>
-    <label>Output Mode</label>
-    <select
-      value={widgets.find(w => w.id === editingWidget)?.outputMode || 'PWM'}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget
-          ? {
-              ...w,
-              outputMode: e.target.value,
-              min: e.target.value === 'Servo' ? 0 : 0,
-              max: e.target.value === 'Servo' ? 180 : 100,
-              unit: e.target.value === 'Servo' ? '°' : '%'
-            }
-          : w
-      ))}
-    >
-      <option value="PWM">PWM Duty Cycle (0–100%)</option>
-      <option value="Servo">Servo Angle (0–180°)</option>
-    </select>
-  </>
-)}
-{['Horizontal Slider', 'Vertical Slider'].includes(
-  widgets.find(w => w.id === editingWidget)?.type
-) && (
-  <>
-    <label>Slider Unit</label>
-    <select
-      value={widgets.find(w => w.id === editingWidget)?.unit || ''}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget
-          ? {...w, unit: e.target.value}
-          : w
-      ))}
-    >
-      <option value="">No Unit</option>
-      <option value="°">Degrees (°)</option>
-      <option value="%">Percentage (%)</option>
-      <option value="V">Volts (V)</option>
-      <option value="°C">Temperature (°C)</option>
-    </select>
-  </>
-)}
 
-{widgets.find(w => w.id === editingWidget)?.type === 'Chart' && (
-  <>
-    <label>X-Axis Label</label>
-    <input
-      value={widgets.find(w => w.id === editingWidget)?.xAxisLabel ?? 'Time'}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget
-          ? {...w, xAxisLabel: e.target.value}
-          : w
-      ))}
-    />
-
-    <label>Y-Axis Label</label>
-    <input
-      value={widgets.find(w => w.id === editingWidget)?.yAxisLabel ?? 'Value'}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget
-          ? {...w, yAxisLabel: e.target.value}
-          : w
-      ))}
-    />
-  </>
-)}
-{widgets.find(w => w.id === editingWidget)?.type === 'Camera View' && (
-  <>
-    <label>Camera Stream URL</label>
-    <input
-      type="url"
-      placeholder="http://192.168.4.1/stream"
-      value={widgets.find(w => w.id === editingWidget)?.cameraUrl || ''}
-      onChange={e => setWidgets(prev => prev.map(w =>
-        w.id === editingWidget ? {...w, cameraUrl: e.target.value} : w
-      ))}
-    />
-  </>
-)}
     <button onClick={() => setEditingWidget(null)}>Save Settings</button>
   </section>
 )}
