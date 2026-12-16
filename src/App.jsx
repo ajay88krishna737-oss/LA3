@@ -1,3 +1,4 @@
+import { Geolocation } from '@capacitor/geolocation'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { supabase } from './supabaseClient'
 import { useState, useRef, useEffect } from 'react'
