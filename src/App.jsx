@@ -431,9 +431,43 @@ const [flightUsbStatus, setFlightUsbStatus] = useState('Not connected')
 const [phoneLocation, setPhoneLocation] = useState(null)
 // LA3 IoT GPS tracking
 const [iotLocations, setIotLocations] = useState({})
+const [gpsSimulation, setGpsSimulation] = useState(false)
 const [phoneGpsStatus, setPhoneGpsStatus] = useState('Not tracking')
 const [phoneGpsWatchId, setPhoneGpsWatchId] = useState(null)
 // Start phone GPS tracking
+
+useEffect(() => {
+  if (!gpsSimulation) return
+
+  let step = 0
+
+  const updateSimulatedGPS = () => {
+    step += 1
+
+    setIotLocations(prev => ({
+      ...prev,
+      'LA3-SIM-GPS': {
+        deviceId: 'LA3-SIM-GPS',
+        deviceName: 'LA3 Simulated GPS',
+        simulated: true,
+        latitude: 12.9716 + step * 0.0001,
+        longitude: 77.5946 + step * 0.0001,
+        altitude: 920,
+        speed: 12.5,
+        heading: 45,
+        satellites: 9,
+        hdop: 1.2,
+        updatedAt: Date.now()
+      }
+    }))
+  }
+
+  updateSimulatedGPS()
+  const timer = setInterval(updateSimulatedGPS, 2000)
+
+  return () => clearInterval(timer)
+}, [gpsSimulation])
+
 async function startPhoneGPS() {
   try {
     setPhoneGpsStatus('Requesting permission...')
@@ -1726,6 +1760,21 @@ if (currentPage === 'location') {
     
         <section className="widget-library location-panel">
           <h3>IoT GPS Devices</h3>
+          <p>GPS Simulator: {gpsSimulation ? 'Running' : 'Stopped'}</p>
+          <button onClick={() => setGpsSimulation(true)}>
+            ▶ Start GPS Simulation
+          </button>
+          <button onClick={() => {
+            setGpsSimulation(false)
+            setIotLocations(prev => {
+              const next = { ...prev }
+              delete next['LA3-SIM-GPS']
+              return next
+            })
+          }}>
+            ■ Stop GPS Simulation
+          </button>
+
           {Object.values(iotLocations).length === 0 ? (
             <p>No valid IoT GPS data received yet.</p>
           ) : Object.values(iotLocations).map(location => (
