@@ -3,7 +3,7 @@
 #include <WebServer.h>
 #include <ArduinoJson.h>
 #include <ESP32Servo.h>
-#include <TinyGPSPlus.h>
+#include "../../common/LA3_GPS/LA3_GPS.h"
 #include "secrets.h"
 
 // LA3 ESP32 DevKit V1 - Hotspot Firmware
@@ -14,7 +14,7 @@ const char* AP_PASSWORD = "LA3ESP32@123";
 WebServer server(80);
 Servo servoMotor;
 
-TinyGPSPlus gps;
+LA3_GPS gps;
 HardwareSerial gpsSerial(2);
 
 const int GPS_RX_PIN = 16;
@@ -66,20 +66,20 @@ void handleTelemetry() {
 
   JsonObject location = doc.createNestedObject("gps");
 
-  bool valid = gps.location.isValid() && gps.location.age() < 5000;
+  bool valid = gps.valid();
   location["valid"] = valid;
 
   if (valid) {
-    location["latitude"] = gps.location.lat();
-    location["longitude"] = gps.location.lng();
+    location["latitude"] = gps.latitude();
+    location["longitude"] = gps.longitude();
   }
 
-  location["altitude"] = gps.altitude.isValid() ? gps.altitude.meters() : 0;
-  location["speed"] = gps.speed.isValid() ? gps.speed.kmph() : 0;
-  location["heading"] = gps.course.isValid() ? gps.course.deg() : 0;
-  location["satellites"] = gps.satellites.isValid() ? gps.satellites.value() : 0;
-  location["hdop"] = gps.hdop.isValid() ? gps.hdop.hdop() : 0;
-  location["ageMs"] = gps.location.isValid() ? gps.location.age() : -1;
+  location["altitude"] = gps.altitude();
+  location["speed"] = gps.speed();
+  location["heading"] = gps.heading();
+  location["satellites"] = gps.satellites();
+  location["hdop"] = gps.hdop();
+  location["ageMs"] = gps.ageMs();
 
   String body;
   serializeJson(doc, body);
