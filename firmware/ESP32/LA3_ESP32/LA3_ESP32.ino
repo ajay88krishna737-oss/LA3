@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <ArduinoJson.h>
 #include <ESP32Servo.h>
+#include <TinyGPSPlus.h>
 #include "secrets.h"
 
 // LA3 ESP32 DevKit V1 - Hotspot Firmware
@@ -13,8 +14,15 @@ const char* AP_PASSWORD = "LA3ESP32@123";
 WebServer server(80);
 Servo servoMotor;
 
+TinyGPSPlus gps;
+HardwareSerial gpsSerial(2);
+
+const int GPS_RX_PIN = 16;
+const int GPS_TX_PIN = 17;
+const int GPS_BAUD = 9600;
+
 const int safeOutputPins[] = {
-  4, 13, 14, 16, 17, 18, 19,
+  4, 13, 14, 18, 19,
   21, 22, 23, 25, 26, 27, 32, 33
 };
 
@@ -42,6 +50,40 @@ void sendResponse(int code, const char* body) {
 void handleOptions() {
   addCorsHeaders();
   server.send(204);
+}
+
+
+void handleTelemetry() {
+  if (server.header("X-LA3-Device-ID") != LA3_DEVICE_ID ||
+      server.header("X-LA3-Device-Secret") != LA3_DEVICE_SECRET) {
+    sendResponse(401, "{\"error\":\"Unauthorized\"}");
+    return;
+  }
+
+  StaticJsonDocument<768> doc;
+  doc["raw"] = nullptr;
+  doc.createNestedObject("sensors");
+
+  JsonObject location = doc.createNestedObject("gps");
+
+  bool valid = gps.location.isValid() && gps.location.age() < 5000;
+  location["valid"] = valid;
+
+  if (valid) {
+    location["latitude"] = gps.location.lat();
+    location["longitude"] = gps.location.lng();
+  }
+
+  location["altitude"] = gps.altitude.isValid() ? gps.altitude.meters() : 0;
+  location["speed"] = gps.speed.isValid() ? gps.speed.kmph() : 0;
+  location["heading"] = gps.course.isValid() ? gps.course.deg() : 0;
+  location["satellites"] = gps.satellites.isValid() ? gps.satellites.value() : 0;
+  location["hdop"] = gps.hdop.isValid() ? gps.hdop.hdop() : 0;
+  location["ageMs"] = gps.location.isValid() ? gps.location.age() : -1;
+
+  String body;
+  serializeJson(doc, body);
+  sendResponse(200, body.c_str());
 }
 
 void handleControl() {
@@ -90,6 +132,7 @@ void handleControl() {
 
 void setup() {
   Serial.begin(115200);
+  gpsSerial.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
   WiFi.mode(WIFI_AP);
 
@@ -116,6 +159,8 @@ void setup() {
     server.send(200, "text/plain", "LA3 ESP32 Ready");
   });
 
+  server.on("/api/telemetry", HTTP_OPTIONS, handleOptions);
+  server.on("/api/telemetry", HTTP_GET, handleTelemetry);
   server.on("/api/control", HTTP_OPTIONS, handleOptions);
   server.on("/api/control", HTTP_POST, handleControl);
 
@@ -123,5 +168,8 @@ void setup() {
 }
 
 void loop() {
+  while (gpsSerial.available()) {
+    gps.encode(gpsSerial.read());
+  }
   server.handleClient();
 }

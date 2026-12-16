@@ -429,6 +429,8 @@ const [flightUsbSelectedId, setFlightUsbSelectedId] = useState(null)
 const [flightUsbStatus, setFlightUsbStatus] = useState('Not connected')
 // LA3 Live Location
 const [phoneLocation, setPhoneLocation] = useState(null)
+// LA3 IoT GPS tracking
+const [iotLocations, setIotLocations] = useState({})
 const [phoneGpsStatus, setPhoneGpsStatus] = useState('Not tracking')
 const [phoneGpsWatchId, setPhoneGpsWatchId] = useState(null)
 // Start phone GPS tracking
@@ -523,6 +525,36 @@ async function readESP32(device, silent = false) {
 
     if (!response.ok) {
       throw new Error(data.error || 'Connection failed')
+    }
+
+
+    const gps = data.gps
+    if (gps?.valid) {
+      const latitude = Number(gps.latitude)
+      const longitude = Number(gps.longitude)
+
+      if (
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude) &&
+        latitude >= -90 && latitude <= 90 &&
+        longitude >= -180 && longitude <= 180
+      ) {
+        setIotLocations(prev => ({
+          ...prev,
+          [device.deviceId]: {
+            deviceId: device.deviceId,
+            deviceName: device.name || device.deviceId,
+            latitude,
+            longitude,
+            altitude: gps.altitude ?? null,
+            speed: gps.speed ?? null,
+            heading: gps.heading ?? null,
+            satellites: gps.satellites ?? null,
+            hdop: gps.hdop ?? null,
+            updatedAt: Date.now()
+          }
+        }))
+      }
     }
 
     setMq135Value(data.raw)
@@ -1691,7 +1723,33 @@ if (currentPage === 'location') {
           <p>Start GPS to display your location on the map.</p>
         )}
       </section>
-    </div>
+    
+        <section className="widget-library location-panel">
+          <h3>IoT GPS Devices</h3>
+          {Object.values(iotLocations).length === 0 ? (
+            <p>No valid IoT GPS data received yet.</p>
+          ) : Object.values(iotLocations).map(location => (
+            <div key={location.deviceId}>
+              <h4>{location.deviceName}</h4>
+              <p>Latitude: {location.latitude}</p>
+              <p>Longitude: {location.longitude}</p>
+              <p>Altitude: {location.altitude ?? 'Unavailable'} m</p>
+              <p>Speed: {location.speed ?? 'Unavailable'} km/h</p>
+              <p>Satellites: {location.satellites ?? 'Unavailable'}</p>
+              <p>HDOP: {location.hdop ?? 'Unavailable'}</p>
+              <iframe
+                title={`GPS Map ${location.deviceName}`}
+                width="100%"
+                height="300"
+                style={{ border: 0, borderRadius: '12px' }}
+                src={`https://www.openstreetmap.org/export/embed.html?bbox=${location.longitude - 0.01}%2C${location.latitude - 0.01}%2C${location.longitude + 0.01}%2C${location.latitude + 0.01}&layer=mapnik&marker=${location.latitude}%2C${location.longitude}`}
+              />
+              <p>Last update: {new Date(location.updatedAt).toLocaleTimeString()}</p>
+            </div>
+          ))}
+        </section>
+
+</div>
   )
 }
 if (currentPage === 'settings') {
