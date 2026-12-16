@@ -29,3 +29,7 @@ android/.gradle/
 android/local.properties
 android/**/build/
 firmware/ESP32/LA3_ESP32/secrets.h
+
+# LA3 private credentials and signing keys
+firmware/ESP8266/LA3_ESP8266/secrets.h
+firmware/ESP8266/LA3_ESP8266/private.key

@@ -1,0 +1,53 @@
+
+name: LA3 ESP8266 Firmware Build
+
+on:
+  push:
+    paths:
+      - "firmware/ESP8266/**"
+      - "firmware/common/LA3_GPS/**"
+      - ".github/workflows/esp8266.yml"
+      - ".gitignore"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Configure ESP8266 board
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp8266:esp8266
+
+      - name: Install libraries
+        run: |
+          arduino-cli lib install ArduinoJson
+          arduino-cli lib install TinyGPSPlus
+
+      - name: Prepare firmware credentials and signing key
+        run: |
+          cp firmware/ESP8266/LA3_ESP8266/secrets.example.h firmware/ESP8266/LA3_ESP8266/secrets.h
+          openssl genrsa -out firmware/ESP8266/LA3_ESP8266/private.key 2048
+
+      - name: Compile ESP8266 firmware
+        run: |
+          mkdir -p build
+          arduino-cli compile \
+            --fqbn esp8266:esp8266:nodemcuv2 \
+            --output-dir build \
+            firmware/ESP8266/LA3_ESP8266
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: LA3-ESP8266-Firmware
+          path: build/*.bin
