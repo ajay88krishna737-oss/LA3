@@ -1,0 +1,394 @@
+
+.la3-chat-app {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-color, #111318);
+  color: var(--text-color, #f5f5f5);
+  overflow: hidden;
+  font-family: inherit;
+}
+
+.la3-chat-header {
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border-color, #30333a);
+  background: var(--card-bg, #191c22);
+}
+
+.la3-chat-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.la3-chat-brand > span {
+  font-size: 27px;
+}
+
+.la3-chat-brand strong {
+  display: block;
+  font-size: 16px;
+}
+
+.la3-chat-brand small {
+  display: block;
+  opacity: .6;
+  font-size: 11px;
+}
+
+.la3-icon-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 21px;
+  padding: 9px;
+  cursor: pointer;
+  border-radius: 9px;
+}
+
+.la3-icon-btn:active {
+  background: rgba(128,128,128,.2);
+}
+
+.la3-chat-main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.la3-chat-options {
+  width: min(850px, 100%);
+  box-sizing: border-box;
+  padding: 10px 14px;
+  display: flex;
+  gap: 9px;
+}
+
+.la3-chat-options select {
+  min-width: 0;
+  max-width: 50%;
+  padding: 9px;
+  border-radius: 9px;
+  color: inherit;
+  background: var(--card-bg, #20232a);
+  border: 1px solid var(--border-color, #393d46);
+  font: inherit;
+  font-size: 12px;
+}
+
+.la3-chat-messages {
+  flex: 1;
+  min-height: 0;
+  width: min(780px, 100%);
+  box-sizing: border-box;
+  padding: 20px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.la3-chat-welcome {
+  text-align: center;
+  max-width: 540px;
+  margin: 10vh auto 0;
+}
+
+.la3-welcome-icon {
+  font-size: 52px;
+  margin-bottom: 14px;
+}
+
+.la3-chat-welcome h1 {
+  font-size: clamp(25px, 5vw, 34px);
+  margin: 0 0 10px;
+}
+
+.la3-chat-welcome p {
+  opacity: .65;
+}
+
+.la3-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.la3-suggestions button {
+  min-height: 65px;
+  text-align: left;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border-color, #393d46);
+  background: var(--card-bg, #20232a);
+  color: inherit;
+  cursor: pointer;
+}
+
+.la3-message-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 27px;
+  align-items: flex-start;
+}
+
+.la3-message-row.user {
+  flex-direction: row-reverse;
+}
+
+.la3-message-avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card-bg, #252932);
+}
+
+.la3-message-content {
+  min-width: 0;
+  max-width: 88%;
+  line-height: 1.7;
+}
+
+.la3-message-row.user .la3-message-content {
+  text-align: right;
+}
+
+.la3-message-content > strong {
+  display: block;
+  font-size: 12px;
+  opacity: .65;
+  margin-bottom: 5px;
+}
+
+.la3-message-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+
+.la3-message-row.user .la3-message-text {
+  display: inline-block;
+  text-align: left;
+  background: var(--primary-color, #315efb);
+  color: white;
+  padding: 11px 15px;
+  border-radius: 17px 17px 4px 17px;
+}
+
+.la3-stream-cursor {
+  animation: la3-blink .8s infinite;
+}
+
+@keyframes la3-blink {
+  50% { opacity: 0; }
+}
+
+.la3-chat-composer {
+  width: min(780px, 100%);
+  box-sizing: border-box;
+  padding: 10px 16px 12px;
+  background: var(--bg-color, #111318);
+}
+
+.la3-chat-composer form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-color, #454954);
+  background: var(--card-bg, #20232a);
+  border-radius: 19px;
+}
+
+.la3-chat-composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 150px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  padding: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.la3-chat-composer form button {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-color, #526ff0);
+  color: white;
+  font-size: 19px;
+}
+
+.la3-chat-composer form button:disabled {
+  opacity: .4;
+}
+
+.la3-chat-composer > small {
+  display: block;
+  text-align: center;
+  font-size: 10px;
+  opacity: .55;
+  padding-top: 9px;
+}
+
+.la3-code-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--card-bg, #20232a);
+  color: inherit;
+  border: 1px solid var(--border-color, #454954);
+}
+
+.la3-stop-btn {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid var(--border-color, #454954);
+  color: inherit;
+}
+
+.la3-chat-error {
+  padding: 8px 15px;
+  color: #ff8585;
+  font-size: 12px;
+}
+
+.la3-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0,0,0,.55);
+}
+
+.la3-chat-sidebar {
+  width: min(300px, 85vw);
+  height: 100%;
+  box-sizing: border-box;
+  padding: 15px;
+  overflow-y: auto;
+  background: var(--card-bg, #191c22);
+  border-right: 1px solid var(--border-color, #393d46);
+}
+
+.la3-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.la3-new-chat {
+  width: 100%;
+  padding: 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border-color, #454954);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.la3-history-label {
+  margin: 23px 0 10px;
+  opacity: .6;
+  font-size: 12px;
+}
+
+.la3-history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  margin-bottom: 5px;
+  border-radius: 9px;
+}
+
+.la3-history-item.active,
+.la3-history-item:hover {
+  background: rgba(128,128,128,.15);
+}
+
+.la3-history-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 7px 2px;
+}
+
+.la3-history-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.la3-history-actions button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 5px;
+}
+
+@media (min-width: 900px) {
+  .la3-chat-header {
+    padding: 0 25px;
+  }
+}
+
+@media (max-width: 600px) {
+  .la3-chat-options {
+    padding: 8px 10px;
+  }
+
+  .la3-chat-options select {
+    flex: 1;
+    font-size: 11px;
+  }
+
+  .la3-chat-messages {
+    padding: 15px 12px;
+  }
+
+  .la3-message-content {
+    max-width: 88%;
+  }
+
+  .la3-chat-composer {
+    padding: 8px 10px 10px;
+  }
+
+  .la3-suggestions {
+    grid-template-columns: 1fr;
+  }
+
+  .la3-chat-welcome {
+    margin-top: 7vh;
+  }
+}

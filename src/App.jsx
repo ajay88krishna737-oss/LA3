@@ -6,6 +6,7 @@ import { BleClient } from '@capacitor-community/bluetooth-le'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { connect } from 'mqtt'
 import './App.css'
+import LA3AI from './components/LA3AI'
 const UsbSerial = registerPlugin('UsbSerial')
 const widgetTypes = [
   'Switch', 'Horizontal Slider', 'Vertical Slider',
@@ -199,6 +200,13 @@ const [theme, setTheme] = useState(
 )
 
 const [settingsReturnPage, setSettingsReturnPage] = useState('templates')
+
+const [aiReturnPage, setAiReturnPage] = useState('templates')
+
+function openAIEngineer() {
+  setAiReturnPage(currentPage)
+  setCurrentPage('ai')
+}
 
 function openSettings() {
   setSettingsReturnPage(currentPage)
@@ -1227,7 +1235,14 @@ function addDevice() {
             ssid: wifiSSID,
             mode: wifiMode,
             password: wifiPassword,
-ip: connectionType === 'Wi-Fi' ? deviceIP.trim() : ''
+ip: connectionType === 'Wi-Fi'
+  ? (
+      wifiMode === 'hotspot' &&
+      ['ESP32', 'ESP32 C3', 'ESP8266'].includes(selectedBoard)
+        ? '192.168.4.1'
+        : deviceIP.trim()
+    )
+  : ''
           },
 ethernet: {
   ip: connectionType === 'Ethernet' ? deviceIP.trim() : ''
@@ -1705,6 +1720,10 @@ if (!user) {
     </div>
   )
 }
+if (currentPage === 'ai') {
+  return <LA3AI onBack={() => setCurrentPage(aiReturnPage)} />
+}
+
 if (currentPage === 'location') {
   return (
     <div className="app location-page">
@@ -1956,6 +1975,9 @@ if (currentPage === 'templates') {
 <button onClick={() => setCurrentPage('location')}>
   📍 Live Location
 </button>
+<button onClick={openAIEngineer}>
+  🤖 AI Engineer
+</button>
     {currentPage === 'workspace' ? (
       <button onClick={() => setCurrentPage('control')}>
         💾 Save Workspace
@@ -2194,7 +2216,13 @@ if (currentPage === 'templates') {
       onChange={e => setWifiMode(e.target.value)}
     >
       <option value="router">Router Wi-Fi</option>
-      <option value="hotspot">ESP32 Hotspot</option>
+<option value="hotspot">
+  {selectedBoard === 'ESP8266'
+    ? 'ESP8266 Hotspot'
+    : selectedBoard === 'ESP32' || selectedBoard === 'ESP32 C3'
+      ? 'ESP32 Hotspot'
+      : 'LA3 Device Hotspot'}
+</option>
     </select>
 
 <input
@@ -2399,7 +2427,7 @@ if (currentPage === 'templates') {
     <button onClick={() => navigator.clipboard.writeText(
       `#define LA3_DEVICE_ID "${device.deviceId}"\n#define LA3_DEVICE_SECRET "${device.deviceSecret}"`
     )}>
-      Copy ESP32 Code
+Copy Firmware Credentials
     </button>
 <button onClick={() => readESP32(device)}>
   Read MQ135
