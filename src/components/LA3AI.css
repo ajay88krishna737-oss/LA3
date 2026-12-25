@@ -392,3 +392,41 @@
     margin-top: 7vh;
   }
 }
+
+.la3-ai-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.la3-ai-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.la3-ai-status.online {
+  color: #22c55e;
+}
+
+.la3-ai-status.online .la3-ai-status-dot {
+  background: #22c55e;
+}
+
+.la3-ai-status.offline {
+  color: #ef4444;
+}
+
+.la3-ai-status.offline .la3-ai-status-dot {
+  background: #ef4444;
+}
+
+.la3-ai-status.checking {
+  color: #eab308;
+}
+
+.la3-ai-status.checking .la3-ai-status-dot {
+  background: #eab308;
+}

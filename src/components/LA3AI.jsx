@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import './LA3AI.css'
 import { getHardwareKnowledge } from '../knowledge/hardwareKnowledge'
 const LOCAL_AI_URL = 'http://127.0.0.1:8080/v1/chat/completions'
+const LOCAL_AI_HEALTH_URL = 'http://127.0.0.1:8080/health'
 const STORAGE_KEY = 'la3_ai_conversations_v1'
 
 const tools = [
@@ -128,6 +129,8 @@ export default function LA3AI({ onBack }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [error, setError] = useState('')
   const [generationId, setGenerationId] = useState(0)
+  const [aiStatus, setAiStatus] = useState('checking')
+  const [retryCount, setRetryCount] = useState(0)
 const abortControllerRef = useRef(null)
 
   const activeChat = chats.find(chat => chat.id === activeId)
@@ -138,6 +141,42 @@ const abortControllerRef = useRef(null)
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(chats))
   }, [chats])
+
+  useEffect(() => {
+    let mounted = true
+    let controller = null
+
+    async function checkConnection() {
+      controller?.abort()
+      controller = new AbortController()
+      const timeout = setTimeout(() => controller?.abort(), 3000)
+
+      try {
+        const response = await fetch(LOCAL_AI_HEALTH_URL, {
+          method: 'GET',
+          signal: controller.signal,
+          cache: 'no-store'
+        })
+
+        if (mounted) {
+          setAiStatus(response.ok ? 'online' : 'offline')
+        }
+      } catch {
+        if (mounted) setAiStatus('offline')
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+
+    checkConnection()
+    const interval = setInterval(checkConnection, 10000)
+
+    return () => {
+      mounted = false
+      clearInterval(interval)
+      controller?.abort()
+    }
+  }, [retryCount])
 
   function updateChat(id, updates) {
     setChats(previous =>
@@ -332,6 +371,20 @@ const chunk = delta?.content || ''
         }
       }
 
+      // Process any final SSE data left in the buffer.
+      if (buffer.trim().startsWith('data:')) {
+        const dataText = buffer.trim().slice(5).trim()
+        if (dataText && dataText !== '[DONE]') {
+          try {
+            const data = JSON.parse(dataText)
+            const chunk = data.choices?.[0]?.delta?.content || ''
+            if (chunk) saveAnswer(answer + chunk)
+          } catch {
+            // Ignore an incomplete final SSE event.
+          }
+        }
+      }
+
       if (!answer.trim()) {
         throw new Error('AI returned an empty response.')
       }
@@ -384,10 +437,23 @@ function stopGeneration() {
           <span>🤖</span>
           <div>
             <strong>LA3 AI</strong>
-            <small>Local Qwen3 Engineer</small>
+            <small className={`la3-ai-status ${aiStatus}`}>
+              <span className="la3-ai-status-dot"></span>
+              {aiStatus === 'online' ? 'AI Server Online' :
+               aiStatus === 'offline' ? 'AI Server Offline' :
+               'Checking AI Server...'}
+            </small>
           </div>
         </div>
 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+  <button
+    className="la3-icon-btn"
+    onClick={() => setRetryCount(value => value + 1)}
+    title="Retry AI connection"
+  >
+    ↻
+  </button>
+
   <button
     className="la3-icon-btn"
     onClick={() => onBack?.()}
