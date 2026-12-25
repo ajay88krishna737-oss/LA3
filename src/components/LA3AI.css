@@ -430,3 +430,147 @@
 .la3-ai-status.checking .la3-ai-status-dot {
   background: #eab308;
 }
+
+.la3-ai-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0,0,0,.7);
+}
+
+.la3-ai-settings {
+  width: min(460px, 100%);
+  padding: 20px;
+  border: 1px solid var(--border-color, #454954);
+  border-radius: 16px;
+  background: var(--card-bg, #191c22);
+  color: var(--text-color, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.la3-ai-settings-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.la3-ai-settings input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color, #454954);
+  background: var(--bg-color, #111318);
+  color: inherit;
+}
+
+.la3-ai-settings small {
+  opacity: .7;
+  overflow-wrap: anywhere;
+}
+
+.la3-ai-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.la3-ai-settings-actions button {
+  flex: 1;
+  min-width: 90px;
+  padding: 11px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color, #454954);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.la3-ai-test-status {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* AI Server Settings */
+.la3-ai-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0, 0, 0, .72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.la3-ai-settings {
+  width: 100%;
+  max-width: 440px;
+  padding: 22px;
+  border: 1px solid #41434d;
+  border-radius: 18px;
+  background: #202127;
+  color: #fff;
+  box-shadow: 0 12px 45px rgba(0, 0, 0, .4);
+}
+
+.la3-ai-settings-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  font-size: 18px;
+}
+
+.la3-ai-settings label {
+  display: block;
+  margin-bottom: 9px;
+  font-size: 14px;
+  color: #c7c7d0;
+}
+
+.la3-ai-settings input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #50515e;
+  border-radius: 10px;
+  background: #15161b;
+  color: white;
+  font-size: 14px;
+}
+
+.la3-ai-settings-hint,
+.la3-ai-test-status {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #aaaab5;
+  overflow-wrap: anywhere;
+}
+
+.la3-ai-test-status {
+  color: #8fc9ff;
+}
+
+.la3-ai-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 18px;
+}
+
+.la3-ai-settings-actions button {
+  flex: 1 1 110px;
+  padding: 11px 9px;
+  border: 1px solid #50515e;
+  border-radius: 9px;
+  background: #30323c;
+  color: white;
+  font-size: 13px;
+}

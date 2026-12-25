@@ -1,9 +1,13 @@
 import { useEffect, useState, useRef } from 'react'
 import './LA3AI.css'
 import { getHardwareKnowledge } from '../knowledge/hardwareKnowledge'
-const LOCAL_AI_URL = 'http://127.0.0.1:8080/v1/chat/completions'
-const LOCAL_AI_HEALTH_URL = 'http://127.0.0.1:8080/health'
+const DEFAULT_AI_URL = 'http://127.0.0.1:8080/v1/chat/completions'
+const AI_URL_STORAGE_KEY = 'la3_ai_server_url'
 const STORAGE_KEY = 'la3_ai_conversations_v1'
+
+function getHealthUrl(url) {
+  return url.trim().replace(/\/v1\/chat\/completions\/?$/, '/health')
+}
 
 const tools = [
   { id: 'doubt', title: 'AI Doubt Solver', icon: '💡' },
@@ -131,7 +135,15 @@ export default function LA3AI({ onBack }) {
   const [generationId, setGenerationId] = useState(0)
   const [aiStatus, setAiStatus] = useState('checking')
   const [retryCount, setRetryCount] = useState(0)
-const abortControllerRef = useRef(null)
+  const [aiUrl, setAiUrl] = useState(
+    () => localStorage.getItem(AI_URL_STORAGE_KEY) || DEFAULT_AI_URL
+  )
+  const [urlDraft, setUrlDraft] = useState(
+    () => localStorage.getItem(AI_URL_STORAGE_KEY) || DEFAULT_AI_URL
+  )
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [testStatus, setTestStatus] = useState('')
+  const abortControllerRef = useRef(null)
 
   const activeChat = chats.find(chat => chat.id === activeId)
   const messages = activeChat?.messages || []
@@ -152,7 +164,7 @@ const abortControllerRef = useRef(null)
       const timeout = setTimeout(() => controller?.abort(), 3000)
 
       try {
-        const response = await fetch(LOCAL_AI_HEALTH_URL, {
+        const response = await fetch(getHealthUrl(aiUrl), {
           method: 'GET',
           signal: controller.signal,
           cache: 'no-store'
@@ -176,7 +188,68 @@ const abortControllerRef = useRef(null)
       clearInterval(interval)
       controller?.abort()
     }
-  }, [retryCount])
+  }, [retryCount, aiUrl])
+
+  function saveServerUrl() {
+    const value = urlDraft.trim().replace(/\/+$/, '')
+    try {
+      const parsed = new URL(value)
+      if (!['http:', 'https:'].includes(parsed.protocol) ||
+          !value.endsWith('/v1/chat/completions')) {
+        setTestStatus('Enter a valid /v1/chat/completions URL.')
+        return
+      }
+    } catch {
+      setTestStatus('Please enter a valid URL.')
+      return
+    }
+
+    localStorage.setItem(AI_URL_STORAGE_KEY, value)
+    setAiUrl(value)
+    setUrlDraft(value)
+    setTestStatus('')
+    setSettingsOpen(false)
+  }
+
+  function restoreDefaultUrl() {
+    localStorage.removeItem(AI_URL_STORAGE_KEY)
+    setAiUrl(DEFAULT_AI_URL)
+    setUrlDraft(DEFAULT_AI_URL)
+    setTestStatus('Default URL restored.')
+  }
+
+  async function testServerConnection() {
+    const value = urlDraft.trim().replace(/\/+$/, '')
+    setTestStatus('Testing connection...')
+
+    try {
+      const parsed = new URL(value)
+      if (!['http:', 'https:'].includes(parsed.protocol) ||
+          !value.endsWith('/v1/chat/completions')) {
+        throw new Error('Enter a valid /v1/chat/completions URL.')
+      }
+
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 5000)
+
+      try {
+        const response = await fetch(getHealthUrl(value), {
+          method: 'GET',
+          signal: controller.signal,
+          cache: 'no-store'
+        })
+        setTestStatus(response.ok
+          ? 'Connection successful!'
+          : `Server responded with HTTP ${response.status}.`)
+      } finally {
+        clearTimeout(timeout)
+      }
+    } catch (error) {
+      setTestStatus(error.name === 'AbortError'
+        ? 'Connection timed out.'
+        : error.message || 'Connection failed. Check URL and server.')
+    }
+  }
 
   function updateChat(id, updates) {
     setChats(previous =>
@@ -289,7 +362,7 @@ const modeInstructions = {
   builder: 'Give a concise LA3 project configuration. Never claim it has been installed.',
   doubt: 'Explain clearly in simple language using short answers and practical examples.'
 }
-      const response = await fetch(LOCAL_AI_URL, {
+      const response = await fetch(aiUrl, {
         method: 'POST',
 signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
@@ -462,9 +535,53 @@ function stopGeneration() {
     ⌂
   </button>
 
+  <button className="la3-icon-btn" onClick={() => {
+    setUrlDraft(aiUrl)
+    setTestStatus('')
+    setSettingsOpen(true)
+  }}>⚙️</button>
+
   <button className="la3-icon-btn" onClick={newChat}>＋</button>
 </div>
       </header>
+
+      {settingsOpen && (
+        <div className="la3-ai-settings-overlay">
+          <section className="la3-ai-settings">
+            <div className="la3-ai-settings-title">
+              <strong>⚙️ AI Server Settings</strong>
+              <button className="la3-icon-btn"
+                onClick={() => setSettingsOpen(false)}>✕</button>
+            </div>
+
+            <label htmlFor="la3-ai-server-url">OpenAI-compatible API URL</label>
+            <input
+              id="la3-ai-server-url"
+              type="url"
+              value={urlDraft}
+              onChange={e => {
+                setUrlDraft(e.target.value)
+                setTestStatus('')
+              }}
+              placeholder="http://127.0.0.1:8080/v1/chat/completions"
+            />
+
+            <p className="la3-ai-settings-hint">
+              Supported currently: llama.cpp server with an OpenAI-compatible API.
+            </p>
+
+            {testStatus && (
+              <p className="la3-ai-test-status">{testStatus}</p>
+            )}
+
+            <div className="la3-ai-settings-actions">
+              <button onClick={testServerConnection}>Test Connection</button>
+              <button onClick={restoreDefaultUrl}>Restore Default</button>
+              <button onClick={saveServerUrl}>Save URL</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {sidebarOpen && (
         <div className="la3-sidebar-overlay" onClick={() => setSidebarOpen(false)}>
