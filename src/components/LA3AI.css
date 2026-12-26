@@ -574,3 +574,136 @@
   color: white;
   font-size: 13px;
 }
+
+/* LA3 AI readable Markdown responses */
+.la3-message-row.assistant {
+  flex-direction: row;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.la3-message-row.assistant .la3-message-content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  text-align: left;
+}
+
+.la3-message-row.assistant .la3-message-text {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.la3-message-row.assistant .la3-markdown {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.la3-markdown-paragraph,
+.la3-markdown-heading,
+.la3-markdown-list {
+  text-align: left;
+}
+
+.la3-message-row.assistant .la3-message-text {
+  text-align: left;
+  white-space: normal;
+  line-height: 1.7;
+}
+
+.la3-markdown {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.la3-markdown-paragraph {
+  margin: 0 0 10px;
+}
+
+.la3-markdown-heading {
+  margin: 14px 0 8px;
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.la3-markdown-list {
+  margin: 7px 0 12px;
+  padding-left: 24px;
+}
+
+.la3-markdown-list li {
+  margin: 5px 0;
+  padding-left: 3px;
+}
+
+.la3-inline-code,
+.la3-code-block {
+  font-family: monospace;
+  background: #17191f;
+  border: 1px solid #383d48;
+  border-radius: 7px;
+}
+
+.la3-inline-code {
+  padding: 2px 5px;
+  font-size: .9em;
+}
+
+.la3-code-block {
+  padding: 12px;
+  margin: 10px 0;
+  overflow-x: auto;
+  white-space: pre;
+  text-align: left;
+}
+
+.la3-code-block code {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.la3-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 10px 0 14px;
+}
+
+.la3-markdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.la3-markdown-table th,
+.la3-markdown-table td {
+  padding: 8px 10px;
+  border: 1px solid #424754;
+  vertical-align: top;
+}
+
+.la3-markdown-table th {
+  background: #292e39;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .la3-message-row {
+    gap: 8px;
+    width: 100%;
+  }
+
+  .la3-message-row.assistant .la3-message-content {
+    flex: 1;
+    max-width: calc(100% - 40px);
+  }
+
+  .la3-markdown-table {
+    min-width: 420px;
+  }
+}

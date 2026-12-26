@@ -103,6 +103,208 @@ RESPONSE RULES:
 Your priority is safe, accurate and useful engineering.
 `
 
+function validateHardwareResponse(answer, board, mode) {
+  if (mode !== 'connection') return answer
+
+  const warnings = []
+  const text = String(answer || '')
+  const lower = text.toLowerCase()
+  const isESP32 = String(board || '').toLowerCase().includes('esp32')
+
+  if (!isESP32) return answer
+
+  // GPIO pins must never be used as power or ground terminals.
+  if (/gpio\s*\d+\s*[^.\n]{0,35}\b(vcc|3\.3v|5v|gnd|ground)\b/i.test(text) ||
+      /\b(vcc|3\.3v|5v|gnd|ground)\b\s*[^.\n]{0,35}gpio\s*\d+/i.test(text)) {
+    warnings.push(
+      'GPIO SAFETY: GPIO pins are signal pins. Never use a GPIO as VCC, 3.3V, 5V or GND.'
+    )
+  }
+
+  // ESP32 classic boot-strapping pins need careful review.
+  const strapPins = [...new Set(
+    [...text.matchAll(/\bgpio\s*(0|2|5|12|15)\b/gi)]
+      .map(match => match[1])
+  )]
+
+  if (strapPins.length) {
+    warnings.push(
+      `BOOT PIN WARNING: GPIO ${strapPins.join(', ')} may affect ESP32 boot configuration. Verify the exact board and circuit before using these pins.`
+    )
+  }
+
+  // GPIO34-39 are input-only on the classic ESP32.
+  const inputOnlyPins = [...new Set(
+    [...text.matchAll(/\bgpio\s*(3[4-9])\b/gi)]
+      .map(match => match[1])
+  )]
+
+  if (inputOnlyPins.length) {
+    warnings.push(
+      `INPUT-ONLY WARNING: GPIO ${inputOnlyPins.join(', ')} cannot be used as outputs on the classic ESP32.`
+    )
+  }
+
+  // Protect ESP32 GPIO from possible 5V signals.
+  if (
+    /\b5\s*v\b/.test(lower) &&
+    /\b(gpio|adc|analog|echo|ao|signal|output)\b/.test(lower)
+  ) {
+    warnings.push(
+      'VOLTAGE WARNING: Classic ESP32 GPIO is not 5V tolerant. Verify signal voltage and use a suitable level shifter or voltage divider when required.'
+    )
+  }
+
+  // MQ135 analog output requires special attention.
+  if (
+    lower.includes('mq135') &&
+    /\b(ao|analog|adc)\b/.test(lower)
+  ) {
+    warnings.push(
+      'MQ135 WARNING: Many MQ135 modules use a 5V heater supply and their analog output may exceed 3.3V. Check the module and measure AO voltage; use a suitable divider before an ESP32 ADC input.'
+    )
+  }
+
+  if (!warnings.length) return answer
+
+  return `${text.trim()}
+
+---
+
+### LA3 Hardware Safety Check
+
+${warnings.map(item => `- ⚠️ ${item}`).join('\n')}
+
+Verify the exact board pinout and module datasheets before powering the circuit.`
+}
+function renderInlineMarkdown(text, keyPrefix = 'inline') {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+
+  return parts.map((part, index) => {
+    const key = `${keyPrefix}-${index}`
+
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={key}>{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code className="la3-inline-code" key={key}>{part.slice(1, -1)}</code>
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return <em key={key}>{part.slice(1, -1)}</em>
+    }
+    return part
+  })
+}
+
+function renderMarkdown(content) {
+  const lines = String(content || '').replace(/\r\n/g, '\n').split('\n')
+  const blocks = []
+  let i = 0
+
+  const isTableLine = line => line.trim().startsWith('|') && line.trim().endsWith('|')
+  const isTableDivider = line => isTableLine(line) && /^\|?[\s:|-]+\|?$/.test(line.trim())
+
+  while (i < lines.length) {
+    const line = lines[i]
+    const trimmed = line.trim()
+
+    if (!trimmed) {
+      i++
+      continue
+    }
+
+    if (trimmed.startsWith('```')) {
+      const language = trimmed.slice(3).trim()
+      const codeLines = []
+      i++
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i])
+        i++
+      }
+      if (i < lines.length) i++
+      blocks.push(
+        <pre className="la3-code-block" key={`code-${blocks.length}`}>
+          <code data-language={language}>{codeLines.join('\n')}</code>
+        </pre>
+      )
+      continue
+    }
+
+    if (isTableLine(trimmed) && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
+      const parseCells = value => value.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())
+      const headers = parseCells(trimmed)
+      i += 2
+      const rows = []
+      while (i < lines.length && isTableLine(lines[i].trim())) {
+        rows.push(parseCells(lines[i]))
+        i++
+      }
+      blocks.push(
+        <div className="la3-table-wrap" key={`table-${blocks.length}`}>
+          <table className="la3-markdown-table">
+            <thead><tr>{headers.map((cell, index) => (
+              <th key={index}>{renderInlineMarkdown(cell, `th-${index}`)}</th>
+            ))}</tr></thead>
+            <tbody>{rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>{headers.map((_, colIndex) => (
+                <td key={colIndex}>{renderInlineMarkdown(row[colIndex] || '', `td-${rowIndex}-${colIndex}`)}</td>
+              ))}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )
+      continue
+    }
+
+    const heading = trimmed.match(/^(#{1,3})\s+(.+)$/)
+    if (heading) {
+      const level = heading[1].length
+      const Tag = `h${level + 1}`
+      blocks.push(<Tag className="la3-markdown-heading" key={`heading-${blocks.length}`}>
+        {renderInlineMarkdown(heading[2], `heading-${blocks.length}`)}
+      </Tag>)
+      i++
+      continue
+    }
+
+    if (/^[-*]\s+/.test(trimmed) || /^\d+[.)]\s+/.test(trimmed)) {
+      const ordered = /^\d+[.)]\s+/.test(trimmed)
+      const items = []
+      while (i < lines.length) {
+        const item = lines[i].trim()
+        const match = ordered ? item.match(/^\d+[.)]\s+(.+)$/) : item.match(/^[-*]\s+(.+)$/)
+        if (!match) break
+        items.push(match[1])
+        i++
+      }
+      const ListTag = ordered ? 'ol' : 'ul'
+      blocks.push(<ListTag className="la3-markdown-list" key={`list-${blocks.length}`}>
+        {items.map((item, index) => <li key={index}>
+          {renderInlineMarkdown(item, `list-${blocks.length}-${index}`)}
+        </li>)}
+      </ListTag>)
+      continue
+    }
+
+    const paragraph = [trimmed]
+    i++
+    while (i < lines.length && lines[i].trim() &&
+      !lines[i].trim().startsWith('```') &&
+      !/^(#{1,3})\s+/.test(lines[i].trim()) &&
+      !/^[-*]\s+/.test(lines[i].trim()) &&
+      !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+      !isTableLine(lines[i].trim())) {
+      paragraph.push(lines[i].trim())
+      i++
+    }
+    blocks.push(<p className="la3-markdown-paragraph" key={`p-${blocks.length}`}>
+      {renderInlineMarkdown(paragraph.join(' '), `p-${blocks.length}`)}
+    </p>)
+  }
+
+  return <div className="la3-markdown">{blocks}</div>
+}
+
 
 function createChat() {
   return {
@@ -343,7 +545,7 @@ export default function LA3AI({ onBack }) {
           {
             id: 'streaming',
             role: 'assistant',
-            content: answer
+content: validateHardwareResponse(answer, chat.board, chat.mode)
           }
         ]
       })
@@ -468,7 +670,7 @@ const chunk = delta?.content || ''
           {
             id: Date.now().toString(),
             role: 'assistant',
-            content: answer
+content: validateHardwareResponse(answer, chat.board, chat.mode)
           }
         ]
       })
@@ -665,7 +867,7 @@ function stopGeneration() {
               <div className="la3-message-content">
                 <strong>{message.role === 'user' ? 'You' : 'LA3 AI'}</strong>
                 <div className="la3-message-text">
-                  {message.content || (loading ? 'Thinking...' : '')}
+                  {renderMarkdown(message.content || (loading ? 'Thinking...' : ''))}
                   {message.id === 'streaming' && loading && (
                     <span className="la3-stream-cursor">▋</span>
                   )}
