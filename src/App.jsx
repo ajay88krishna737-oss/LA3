@@ -144,6 +144,9 @@ useEffect(() => {
 const [email, setEmail] = useState('')
 const [password, setPassword] = useState('')
 const [isSignUp, setIsSignUp] = useState(false)
+const [showPassword, setShowPassword] = useState(false)
+const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+const [newPassword, setNewPassword] = useState('')
 
 async function handleAuth() {
   if (!email || !password) {
@@ -170,6 +173,44 @@ async function handleAuth() {
     alert('Account created! Check your email to confirm your account.')
   }
 }
+async function handleForgotPassword() {
+  if (!email) {
+    alert('Enter your registered email address first.')
+    return
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin
+  })
+
+  if (error) {
+    alert(error.message)
+    return
+  }
+
+  alert('Password reset link sent! Check your email.')
+}
+
+async function handleUpdatePassword() {
+  if (newPassword.length < 6) {
+    alert('Password must be at least 6 characters.')
+    return
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: newPassword
+  })
+
+  if (error) {
+    alert(error.message)
+    return
+  }
+
+  setIsPasswordRecovery(false)
+  setNewPassword('')
+  alert('Password updated successfully!')
+}
+
 async function signOut() {
   const { error } = await supabase.auth.signOut()
   if (error) alert(error.message)
@@ -1670,6 +1711,33 @@ localStorage.setItem(
   setShowConnection(action === 'connect')
   setEditingWidget(null)
 }
+if (isPasswordRecovery) {
+  return (
+    <div className="app" style={{
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      alignItems: 'center',
+      minHeight: '100vh',
+      padding: '25px'
+    }}>
+      <h1>⚡ LA3 <span>v2.0</span></h1>
+      <h2>Reset Your Password</h2>
+
+      <input
+        type="password"
+        placeholder="Enter new password"
+        value={newPassword}
+        onChange={(e) => setNewPassword(e.target.value)}
+      />
+
+      <button onClick={handleUpdatePassword}>
+        Update Password
+      </button>
+    </div>
+  )
+}
+
 if (authLoading) {
   return (
     <div className="app" style={{display:'flex', justifyContent:'center', alignItems:'center', minHeight:'100vh'}}>
