@@ -103,7 +103,10 @@ useEffect(() => {
 
   const {
     data: { subscription }
-  } = supabase.auth.onAuthStateChange((_event, session) => {
+  } = supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      setIsPasswordRecovery(true)
+    }
     if (!active) return
 
     authEventReceived = true
@@ -1698,13 +1701,45 @@ if (!user) {
         required
       />
 
-      <input
-        type="password"
-        placeholder="Enter your password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-      />
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        width: '100%',
+        maxWidth: '350px',
+        gap: '6px'
+      }}>
+        <input
+          type={showPassword ? 'text' : 'password'}
+          placeholder="Enter your password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          style={{ flex: 1, minWidth: 0 }}
+        />
+
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          aria-label={showPassword ? 'Hide password' : 'Show password'}
+        >
+          {showPassword ? '🙈' : '👁️'}
+        </button>
+      </div>
+
+      {!isSignUp && (
+        <button
+          type="button"
+          onClick={handleForgotPassword}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            color: '#4da6ff',
+            cursor: 'pointer'
+          }}
+        >
+          Forgot Password?
+        </button>
+      )}
 
       <button onClick={handleAuth}>
         {isSignUp ? 'Create Account' : 'Login'}
